@@ -20,7 +20,7 @@ from bot.api.message_components import (
     Record,
 )
 from bot.core.platform import Group, MessageMember
-from bot.core.platform.button_interaction import encode_button_callback
+from bot.core.platform.button_interaction import encode_button_callback_async
 from bot.core.utils.media_utils import MediaResolver, file_uri_to_path
 
 
@@ -127,7 +127,7 @@ class SlackMessageEvent(BotMessageEvent):
                     "action_id": button.id,
                 }
                 if isinstance(button.action, Button.CallbackAction):
-                    value = encode_button_callback(
+                    value = await encode_button_callback_async(
                         button.id,
                         button.action.data,
                         expires_at=segment.action_expires_at,

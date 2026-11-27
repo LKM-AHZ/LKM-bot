@@ -22,6 +22,7 @@ def mock_db():
     """Create a mock database."""
     db = MagicMock()
     db.initialize = AsyncMock()
+    db.chat_usage_writer.close = AsyncMock()
     return db
 
 
@@ -126,6 +127,7 @@ class TestBotCoreLifecycleStop:
 
         # Should not raise
         await lifecycle.stop()
+        mock_db.chat_usage_writer.close.assert_awaited_once()
 
 
 class TestBotCoreLifecycleTaskWrapper:
@@ -767,6 +769,7 @@ class TestBotCoreLifecycleRestart:
             lifecycle.provider_manager.terminate.assert_awaited_once()
             lifecycle.platform_manager.terminate.assert_awaited_once()
             lifecycle.kb_manager.terminate.assert_awaited_once()
+            mock_db.chat_usage_writer.close.assert_awaited_once()
 
             # Verify thread was started
             mock_threading.Thread.assert_called_once()

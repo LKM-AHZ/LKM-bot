@@ -5,13 +5,8 @@ from bot.api import logger
 from bot.core.agent.run_context import ContextWrapper
 from bot.core.agent.tool import FunctionTool, ToolExecResult
 from bot.core.bot_agent_runtime.context import BotAgentContext
-from bot.core.bot_agent_runtime.tools.registry import builtin_tool
 from bot.core.knowledge_base.kb_helper import KBHelper
 from bot.core.star.context import Context
-
-_KNOWLEDGE_BASE_TOOL_CONFIG = {
-    "kb_agentic_mode": True,
-}
 
 
 def check_all_kb(kb_list: list[KBHelper | None]) -> bool:
@@ -76,7 +71,6 @@ async def retrieve_knowledge_base(
     return None
 
 
-@builtin_tool(config=_KNOWLEDGE_BASE_TOOL_CONFIG)
 @dataclass
 class KnowledgeBaseQueryTool(FunctionTool[BotAgentContext]):
     name: str = "bot_kb_search"

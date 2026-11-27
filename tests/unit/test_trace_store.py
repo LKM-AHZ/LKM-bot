@@ -10,13 +10,20 @@ import sqlite3
 import threading
 import time
 import weakref
+from contextlib import suppress
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from opentelemetry.sdk.trace import Span, TracerProvider
 from opentelemetry.trace import format_span_id, get_current_span, get_tracer_provider
 
+from bot.core.event_bus import EventBus
 from bot.core.log import LogBroker, LogManager
+from bot.core.platform.bot_message_event import BotMessageEvent
+from bot.core.platform.bot_message import BotMessage, MessageMember
+from bot.core.platform.message_type import MessageType
+from bot.core.platform.platform_metadata import PlatformMetadata
 from bot.core.utils import trace as trace_module
 from bot.core.utils.storage_cleaner import StorageCleaner
 from bot.core.utils.telemetry import (
@@ -348,6 +355,88 @@ def persisted(tmp_path, capture):
     store.close()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reroute", [False, True], ids=["initial", "after-isolation"])
+async def test_discarded_message_finishes_trace(persisted, monkeypatch, reroute):
+    """Close and persist dropped traces while continuing to dispatch other messages.
+
+    Args:
+        persisted: Isolated trace database.
+        monkeypatch: Pytest patch manager.
+        reroute: Whether the missing scheduler is selected after session isolation.
+    """
+    live = []
+    monkeypatch.setattr(trace_module, "get_trace_store", lambda *_: persisted)
+    monkeypatch.setattr(
+        trace_module, "_get_log_broker", lambda: SimpleNamespace(publish=live.append)
+    )
+    message = BotMessage()
+    message.type = MessageType.GROUP_MESSAGE
+    message.set_group("room")
+    message.sender = MessageMember(user_id="alice")
+    platform = PlatformMetadata("aiocqhttp", "Test adapter", "qq")
+    dropped = BotMessageEvent("", message, platform, "room")
+    healthy = BotMessageEvent("", message, platform, "other-room")
+    routes = {
+        dropped.unified_msg_origin: {"id": "isolate" if reroute else "missing"},
+        "qq:GroupMessage:alice_room": {"id": "missing"},
+        healthy.unified_msg_origin: {"id": "healthy"},
+    }
+    processed = asyncio.Event()
+    executed = []
+
+    async def execute(event):
+        executed.append(event)
+        processed.set()
+
+    schedulers = {
+        "isolate": SimpleNamespace(
+            ctx=SimpleNamespace(
+                bot_config={"platform_settings": {"unique_session": True}}
+            ),
+            execute=execute,
+        ),
+        "healthy": SimpleNamespace(
+            ctx=SimpleNamespace(bot_config={}), execute=execute
+        ),
+    }
+    queue = asyncio.Queue()
+    bus = EventBus(queue, schedulers, SimpleNamespace(get_conf_info=routes.__getitem__))
+    queue.put_nowait(dropped)
+    queue.put_nowait(healthy)
+    dispatch = asyncio.create_task(bus.dispatch())
+    try:
+        await asyncio.wait_for(processed.wait(), timeout=2)
+    finally:
+        dispatch.cancel()
+        with suppress(asyncio.CancelledError):
+            await dispatch
+
+    assert executed == [healthy]
+    assert dropped.session_id == ("alice_room" if reroute else "room")
+    frames = [
+        frame for frame in live if frame["trace"]["trace_id"] == dropped.trace.trace_id
+    ]
+    assert frames[0]["trace"]["state"] == "running"
+    assert frames[-1]["trace"]["state"] == "completed"
+    assert await asyncio.to_thread(persisted.flush)
+    stored = persisted.get_trace(dropped.trace.trace_id)
+    assert stored is not None
+    assert stored["trace"] == frames[-1]["trace"]
+    root = frames[-1]["span"]
+    stored_root = next(
+        span for span in stored["spans"] if span["span_id"] == dropped.trace.span_id
+    )
+    assert stored_root == root
+    assert frames[-1]["trace"]["has_errors"] is True
+    assert root["end_time_unix_nano"] is not None
+    assert root["status"]["code"] == 2
+    assert root["status"]["message"] == (
+        "Message discarded: no pipeline scheduler for the selected profile."
+    )
+    assert root["attributes"]["bot.error"] == root["status"]["message"]
+
+
 def test_trace_cleanup_matches_exact_adapter(persisted, capture):
     """Remove a complete trace and its children without SQL wildcard matching."""
     ids = ["bot_%", "BOT_%", "bot_ab", "bot_%-other"]
@@ -367,9 +456,13 @@ def test_trace_cleanup_matches_exact_adapter(persisted, capture):
     assert all(persisted.get_trace(trace.trace_id) for trace in traces[1:])
     with sqlite3.connect(persisted.path) as connection:
         for table in ("spans", "events"):
-            assert connection.execute(
-                f"SELECT COUNT(*) FROM {table} WHERE trace_id = ?", (traces[0].trace_id,)
-            ).fetchone()[0] == 0
+            assert (
+                connection.execute(
+                    f"SELECT COUNT(*) FROM {table} WHERE trace_id = ?",
+                    (traces[0].trace_id,),
+                ).fetchone()[0]
+                == 0
+            )
 
 
 def test_database_pages_filters_details_and_restart(persisted, capture):
@@ -439,6 +532,55 @@ def test_database_pages_filters_details_and_restart(persisted, capture):
         restarted.close()
 
 
+def test_trace_reads_use_indexed_state_and_flags(persisted, capture):
+    """Keep summary and detail consistent with indexed filter columns.
+
+    Args:
+        persisted: Isolated trace database.
+        capture: In-memory trace frames.
+    """
+    trace = TraceSpan("message")
+    trace.record("event_received")
+    trace.record("pipeline_end", status="success")
+    nonmatching = []
+    for _ in range(3):
+        other = TraceSpan("message")
+        other.record("event_received")
+        other.record("pipeline_end", status="success")
+        nonmatching.append(other)
+
+    for frame in capture:
+        assert persisted.append(frame)
+    assert persisted.flush()
+
+    # Simulate indexed updates without updating the JSON snapshots.
+    with sqlite3.connect(persisted.path) as connection:
+        connection.execute(
+            "UPDATE traces SET state='interrupted', has_errors=1, "
+            "has_models=1, has_plugins=1 WHERE trace_id=?",
+            (trace.trace_id,),
+        )
+        # Each decoy is missing one predicate. Ignoring any filter must fail.
+        for other, flags in zip(nonmatching, ((0, 1, 1), (1, 0, 1), (1, 1, 0))):
+            connection.execute(
+                "UPDATE traces SET has_errors=?, has_models=?, has_plugins=? "
+                "WHERE trace_id=?",
+                (*flags, other.trace_id),
+            )
+
+    assert persisted.list_traces()["total"] == 4
+    listing = persisted.list_traces(errors=True, models=True, plugins=True)
+    assert listing["total"] == 1
+    assert [item["trace_id"] for item in listing["traces"]] == [trace.trace_id]
+    summary = listing["traces"][0]
+    detail = persisted.get_trace(trace.trace_id)["trace"]
+    for result in (summary, detail):
+        assert result["state"] == "interrupted"
+        assert result["has_errors"] is True
+        assert result["has_models"] is True
+        assert result["has_plugins"] is True
+
+
 # Keep node IDs below Windows' PYTEST_CURRENT_TEST environment variable limit.
 @pytest.mark.parametrize(
     "prompt",
@@ -492,7 +634,9 @@ def test_oversized_queue_records_are_rejected(persisted):
     assert persisted._pending_bytes == 0
 
 
-def test_orphan_cleanup_preserves_live_and_pending_traces(persisted, capture, monkeypatch):
+def test_orphan_cleanup_preserves_live_and_pending_traces(
+    persisted, capture, monkeypatch
+):
     """Recover dropped completion frames without retaining dead trace objects.
 
     Args:
@@ -536,7 +680,8 @@ def test_orphan_cleanup_preserves_live_and_pending_traces(persisted, capture, mo
         with sqlite3.connect(persisted.path) as connection:
             persisted._interrupt_inactive(connection)
             assert connection.execute(
-                "SELECT trace_id FROM protected_traces WHERE trace_id=?", (lost.trace_id,)
+                "SELECT trace_id FROM protected_traces WHERE trace_id=?",
+                (lost.trace_id,),
             ).fetchone()
         assert persisted.get_trace(live.trace_id)["trace"]["state"] == "running"
         release.set()
@@ -700,7 +845,10 @@ def test_trace_usage_and_cleanup_preserve_running_traces(
         running.record("event_received")
         for frame in capture:
             assert store.append(
-                frame, owner=running if frame["trace"]["trace_id"] == running.trace_id else finished
+                frame,
+                owner=running
+                if frame["trace"]["trace_id"] == running.trace_id
+                else finished,
             )
         assert store.flush()
         log = tmp_path / "logs" / "bot.log"

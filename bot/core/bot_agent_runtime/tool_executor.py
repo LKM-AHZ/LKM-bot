@@ -16,12 +16,13 @@ from bot.core.bot_agent_runtime.context import BotAgentContext
 from bot.core.bot_agent_runtime.tools.computer_tools import (
     ShellSessionTool,
 )
-from bot.core.chatui import ViewResult, emit_view
+from bot.core.message.interactive_ui import ViewResult, emit_view
 from bot.core.message.message_event_result import (
     MessageChain,
 )
 from bot.core.star.tool_execution import call_local_llm_tool
 from bot.core.utils.active_event_registry import active_event_registry
+from bot.core.utils.plugin_scope import plugin_id_for_callback, plugin_scope
 
 BACKGROUND_TASK_RESULT_WOKE_USER_PROMPT = (
     "<system_reminder>\n"
@@ -206,13 +207,15 @@ class FunctionToolExecutor(BaseFunctionToolExecutor[BotAgentContext]):
             method_name=method_name,
             **tool_args,
         )
+        plugin_id = plugin_id_for_callback(awaitable, tool.handler_module_path)
         async with aclosing(wrapper):
             while True:
                 try:
-                    resp = await asyncio.wait_for(
-                        anext(wrapper),
-                        timeout=effective_timeout,
-                    )
+                    with plugin_scope(plugin_id):
+                        resp = await asyncio.wait_for(
+                            anext(wrapper),
+                            timeout=effective_timeout,
+                        )
                     if resp is not None:
                         if isinstance(resp, ViewResult):
                             if resp.name is None:

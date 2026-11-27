@@ -27,7 +27,7 @@ from bot.core.platform import (
     PlatformMetadata,
 )
 from bot.core.platform.bot_message_event import MessageSession
-from bot.core.platform.button_interaction import decode_button_callback
+from bot.core.platform.button_interaction import decode_button_callback_async
 from bot.core.platform.register import register_platform_adapter
 from bot.core.platform.webhook_server import FastAPIWebhookServer
 from bot.core.utils.bot_path import get_bot_temp_path
@@ -377,7 +377,7 @@ class WecomPlatformAdapter(Platform):
                 logger.debug("Ignored a WeCom template card callback without EventKey.")
                 return None
             try:
-                action_id, data = decode_button_callback(
+                action_id, data = await decode_button_callback_async(
                     callback_payload, allow_expired=True
                 )
             except ValueError:
@@ -483,7 +483,7 @@ class WecomPlatformAdapter(Platform):
             menu_id = text_data.get("menu_id")
             if isinstance(menu_id, str) and menu_id:
                 try:
-                    action_id, data = decode_button_callback(
+                    action_id, data = await decode_button_callback_async(
                         menu_id, allow_expired=True
                     )
                 except ValueError:

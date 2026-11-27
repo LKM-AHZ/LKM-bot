@@ -8,8 +8,8 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from bot.core.chatui import ViewActionRequest, ViewError, view_store
 from bot.core.message.components import UIInteraction, ViewContext
+from bot.core.message.interactive_ui import ViewActionRequest, ViewError, view_store
 from bot.core.utils.async_utils import run_maybe_async
 from bot.dashboard.responses import error, ok
 from bot.dashboard.schemas import (
@@ -212,11 +212,11 @@ async def run_chat_view_action(
             "session_id": record["session_id"],
             "message": [{"type": "plain", "text": payload.action_id}],
             "_skip_user_history": True,
-            "_platform_history_id": record["platform"],
+            "_platform_history_id": record["history_platform_id"],
             "_api_key_allow_admin_role": auth.via != "api_key"
             or "chat:admin" in auth.scopes,
         }
-        if record["platform"] == "webchat_thread":
+        if record["history_platform_id"] == "webchat_thread":
             thread = await service.db.get_webchat_thread_by_id(record["session_id"])
             if thread is None:
                 raise ViewError("FORBIDDEN", "This view is not accessible.")
@@ -278,7 +278,7 @@ async def get_chat_view_action(
         await service.get_chat_view(auth.username, view_id)
         with view_store.connect() as db:
             row = db.execute(
-                "SELECT result,started FROM actions WHERE view_id=? AND id=?",
+                "SELECT result,started FROM interactive_view_actions WHERE view_id=? AND id=?",
                 (view_id, interaction_id),
             ).fetchone()
         if not row:

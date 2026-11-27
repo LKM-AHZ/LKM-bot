@@ -10,7 +10,6 @@ import pytest
 from bot.core.bot_agent_runtime.computer.booters.cua import CuaShellComponent
 from bot.core.bot_agent_runtime.tool_executor import FunctionToolExecutor
 from bot.core.config.default import CONFIG_METADATA_3
-from bot.core.provider.func_tool_manager import FunctionToolManager
 
 
 class FakeContext:
@@ -1543,21 +1542,8 @@ async def test_cua_available_allows_shell_health_warning_on_stderr():
     assert await booter.available() is True
 
 
-def test_cua_tools_are_registered_as_builtin_tools():
-    from bot.core.bot_agent_runtime.tools.computer_tools.cua import (
-        CuaKeyboardTypeTool,
-        CuaMouseClickTool,
-        CuaScreenshotTool,
-    )
 
-    manager = FunctionToolManager()
 
-    assert manager.get_builtin_tool(CuaScreenshotTool).name == "bot_cua_screenshot"
-    assert manager.get_builtin_tool(CuaMouseClickTool).name == "bot_cua_mouse_click"
-    assert (
-        manager.get_builtin_tool(CuaKeyboardTypeTool).name
-        == "bot_cua_keyboard_type"
-    )
 
 
 

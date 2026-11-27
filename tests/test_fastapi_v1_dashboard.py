@@ -356,6 +356,7 @@ class FakeConversationManager:
         sort_by: str = "created_at",
         sort_order: str = "desc",
         group_by_session: bool = False,
+        group_webchat: bool = False,
         include_history: bool = True,
     ):
         self.last_include_history = include_history

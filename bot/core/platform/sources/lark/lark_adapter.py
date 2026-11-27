@@ -31,7 +31,7 @@ from bot.core.platform import (
     PlatformMetadata,
 )
 from bot.core.platform.bot_message_event import MessageSession
-from bot.core.platform.button_interaction import decode_button_callback
+from bot.core.platform.button_interaction import decode_button_callback_async
 from bot.core.utils.bot_path import get_bot_temp_path
 from bot.core.utils.media_utils import MediaResolver
 from bot.core.utils.webhook_utils import log_webhook_info
@@ -805,7 +805,9 @@ class LarkPlatformAdapter(Platform):
             return
 
         try:
-            action_id, data = decode_button_callback(payload, allow_expired=True)
+            action_id, data = await decode_button_callback_async(
+                payload, allow_expired=True
+            )
         except ValueError:
             logger.debug("[Lark] Ignored an invalid LKMBot card callback payload.")
             return

@@ -14,6 +14,7 @@ from bot.core.platform.bot_message_event import BotMessageEvent
 from bot.core.platform.message_type import MessageType
 from bot.core.star.star import star_map
 from bot.core.star.star_handler import EventType, star_handlers_registry
+from bot.core.utils.plugin_scope import plugin_scope
 
 from ..context import PipelineContext
 from ..stage import Stage, register_stage, registered_stages
@@ -166,7 +167,8 @@ class ResultDecorateStage(Stage):
                         "Plugins that depend on the pre-send event hook may not work "
                         "correctly when streaming output is enabled.",
                     )
-                await handler.handler(event)
+                with plugin_scope(star_map[handler.handler_module_path].plugin_id):
+                    await handler.handler(event)
 
                 if (result := event.get_result()) is None or not result.chain:
                     logger.debug(

@@ -12,6 +12,7 @@ from bot.core.bot_agent_runtime.history import ConversationHistoryObserver
 from bot.core.conversation_mgr import ConversationManager
 from bot.core.db.conversation import ConversationConflictError
 from bot.core.pipeline import context_utils
+from bot.core.star.star import StarMetadata
 from bot.core.star.star_handler import EventType
 
 
@@ -34,7 +35,7 @@ def install_hook(monkeypatch):
         monkeypatch.setitem(
             context_utils.star_map,
             "test.memory",
-            SimpleNamespace(name="memory", display_name=None),
+            StarMetadata(name="memory", author="test"),
         )
 
     return install

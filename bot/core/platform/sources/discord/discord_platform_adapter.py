@@ -31,7 +31,7 @@ from bot.core.platform.bot_message_event import MessageSession
 from bot.core.platform.button_interaction import (
     BUTTON_ACTION_EXPIRED_MESSAGE,
     ButtonActionExpiredError,
-    decode_button_callback,
+    decode_button_callback_async,
 )
 from bot.core.platform.register import register_platform_adapter
 from bot.core.star.filter.command import CommandFilter
@@ -314,7 +314,9 @@ class DiscordPlatformAdapter(Platform):
             interaction_data = cast(dict, interaction.data or {})
             callback_payload = str(interaction_data.get("custom_id", ""))
             try:
-                action_id, callback_data = decode_button_callback(callback_payload)
+                action_id, callback_data = await decode_button_callback_async(
+                    callback_payload
+                )
             except ButtonActionExpiredError:
                 try:
                     await interaction.followup.send(

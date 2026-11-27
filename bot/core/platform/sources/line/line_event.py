@@ -19,7 +19,7 @@ from bot.api.message_components import (
     Video,
 )
 from bot.core.platform import Group, MessageMember
-from bot.core.platform.button_interaction import encode_button_callback
+from bot.core.platform.button_interaction import encode_button_callback_async
 from bot.core.utils.bot_path import get_bot_temp_path
 from bot.core.utils.media_utils import get_media_duration
 
@@ -115,7 +115,7 @@ class LineMessageEvent(BotMessageEvent):
                     continue
 
                 if isinstance(button.action, Button.CallbackAction):
-                    callback_data = encode_button_callback(
+                    callback_data = await encode_button_callback_async(
                         button.id,
                         button.action.data,
                         expires_at=segment.action_expires_at,
