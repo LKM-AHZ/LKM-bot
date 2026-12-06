@@ -1,11 +1,50 @@
 import { defineConfig } from "vitepress";
 import { head } from "./config/head";
 
+// Redirect web entry pages in the dev server; production uses 301 rules in vercel.json and public/_redirects.
+const homepageRedirects = {
+  "/": "/what-is-bot",
+  "/index": "/what-is-bot",
+  "/index.html": "/what-is-bot",
+  "/en": "/en/what-is-bot",
+  "/en/": "/en/what-is-bot",
+  "/en/index": "/en/what-is-bot",
+  "/en/index.html": "/en/what-is-bot",
+};
+
+function homepageRedirectPlugin() {
+  const middleware = (req, res, next) => {
+    const url = req.url ?? "";
+    const pathname = url.split(/[?#]/)[0];
+    const target = homepageRedirects[pathname];
+    if (target) {
+      res.statusCode = 308;
+      // keep the original query string and hash in the redirect target
+      res.setHeader("Location", target + url.slice(pathname.length));
+      res.end();
+    } else {
+      next();
+    }
+  };
+  return {
+    name: "homepage-redirect",
+    configureServer: (server) => {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer: (server) => {
+      server.middlewares.use(middleware);
+    },
+  };
+}
+
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   title: "LKMBot",
   description: "LKMBot",
   head: head,
+  vite: {
+    plugins: [homepageRedirectPlugin()],
+  },
 
   rewrites: {
     'zh/:rest*': ':rest*'
@@ -24,9 +63,9 @@ export default defineConfig({
       lang: "zh-Hans",
       themeConfig: {
         nav: [
-          { text: "主页", link: "https://astrbot.app" },
-          { text: "博客", link: "https://blog.astrbot.app" },
-          { text: "路线图", link: "https://astrbot.featurebase.app/roadmap" },
+          { text: "主页", link: "https://bot.app" },
+          { text: "博客", link: "https://blog.bot.app" },
+          { text: "路线图", link: "https://bot.featurebase.app/roadmap" },
           { text: "HTTP API", link: "https://docs.astrbot.app/scalar.html" },
         ],
         sidebar: [
@@ -44,10 +83,25 @@ export default defineConfig({
             collapsed: false,
             items: [
               { text: "脚本部署", link: "/bot/package" },
+              { text: "雨云一键云部署", link: "/bot/rainyun" },
+              { text: "桌面客户端部署", link: "/bot/desktop" },
+              { text: "启动器一键部署", link: "/bot/launcher" },
               { text: "Docker 部署", link: "/bot/docker" },
               { text: "Kubernetes 部署", link: "/bot/kubernetes" },
+              { text: "宝塔面板部署", link: "/bot/btpanel" },
+              { text: "1Panel 部署", link: "/bot/1panel" },
               { text: "源码部署", link: "/bot/cli" },
-              { text: "系统包管理器部署", link: "/bot/sys-pm" },
+              { text: "更新项目", link: "/update" },
+              {
+                text: "其他部署方式",
+                link: "/bot/other-deployments",
+                collapsed: true,
+                items: [
+                  { text: "CasaOS 部署", link: "/bot/casaos" },
+                  { text: "优云智算 GPU 部署", link: "/bot/compshare" },
+                  { text: "社区提供的部署方式", link: "/bot/community-deployment" },
+                ],
+              },
               {
                 text: "支持我们",
                 link: "/when-deployed",
@@ -165,6 +219,7 @@ export default defineConfig({
                 collapsed: false,
                 items: [
                   { text: "Agent 沙盒环境", link: "/bot-agent-sandbox" },
+                  { text: "SubAgent 编排", link: "/subagent" },
                   { text: "主动型能力", link: "/proactive-agent" },
                   {
                     text: "网页搜索",
@@ -238,6 +293,7 @@ export default defineConfig({
                 collapsed: true,
                 items: [
                   { text: "版本列表", link: "/" },
+                  { text: "2026-11-25", link: "/2026-11-25" },
                   { text: "2026-06-27", link: "/2026-06-27" },
                 ],
               },
@@ -290,13 +346,20 @@ export default defineConfig({
           next: '下一篇'
         },
         editLink: {
-          pattern: 'https://github.com/Alma1314/LKM-bot/edit/master/docs/:path',
+          pattern: 'https://github.com/AstrBotdevs/AstrBot/edit/master/docs/:path',
           text: '发现文档有问题？在 GitHub 上编辑此页',
         },
         logo: '/favicon.svg',
+        logoLink: '/what-is-bot',
         socialLinks: [
-          { icon: "github", link: "https://github.com/Alma1314/LKM-bot" },
+          { icon: "github", link: "https://github.com/AstrBotDevs/AstrBot" },
         ],
+        footer: {
+          message: 'Deployed on&nbsp' +
+            '<a href="https://www.rainyun.com/NjY3OTQ5_" class="deployment-link" style="display: inline-flex; align-items: center;">' +
+            '<img src="https://www.rainyun.com/img/logo.d193755d.png" width="50" alt="Rainyun Logo">' +
+            '</a>',
+        }
       }
     },
     en: {
@@ -304,9 +367,9 @@ export default defineConfig({
       lang: "en-US",
       themeConfig: {
         nav: [
-          { text: "Home", link: "https://astrbot.app" },
-          { text: "Blog", link: "https://blog.astrbot.app" },
-          { text: "Roadmap", link: "https://astrbot.featurebase.app/roadmap" },
+          { text: "Home", link: "https://bot.app" },
+          { text: "Blog", link: "https://blog.bot.app" },
+          { text: "Roadmap", link: "https://bot.featurebase.app/roadmap" },
           { text: "HTTP API", link: "https://docs.astrbot.app/scalar.html" },
         ],
         sidebar: [
@@ -324,10 +387,24 @@ export default defineConfig({
             collapsed: false,
             items: [
               { text: "Script Deployment", link: "/bot/package" },
+              { text: "Desktop Client", link: "/bot/desktop" },
+              { text: "One-click Launcher", link: "/bot/launcher" },
               { text: "Docker", link: "/bot/docker" },
               { text: "Kubernetes", link: "/bot/kubernetes" },
+              { text: "BT Panel", link: "/bot/btpanel" },
+              { text: "1Panel", link: "/bot/1panel" },
               { text: "Source Deployment", link: "/bot/cli" },
-              { text: "System Package Manager", link: "/bot/sys-pm" },
+              { text: "Update LKMBot", link: "/update" },
+              {
+                text: "Other Deployments",
+                link: "/bot/other-deployments",
+                collapsed: true,
+                items: [
+                  { text: "CasaOS", link: "/bot/casaos" },
+                  { text: "Compshare GPU", link: "/bot/compshare" },
+                  { text: "Community-provided Deployment", link: "/bot/community-deployment" },
+                ],
+              },
               {
                 text: "Support Us",
                 link: "/when-deployed",
@@ -448,6 +525,7 @@ export default defineConfig({
                 collapsed: false,
                 items: [
                   { text: "Agent Sandbox", link: "/bot-agent-sandbox" },
+                  { text: "SubAgent Orchestration", link: "/subagent" },
                   { text: "Proactive Capabilities", link: "/proactive-agent" },
                   {
                     text: "Web Search",
@@ -519,6 +597,7 @@ export default defineConfig({
                 collapsed: true,
                 items: [
                   { text: "Versions", link: "/" },
+                  { text: "2026-11-25", link: "/2026-11-25" },
                   { text: "2026-06-27", link: "/2026-06-27" },
                 ],
               },
@@ -568,13 +647,20 @@ export default defineConfig({
           next: 'Next'
         },
         editLink: {
-          pattern: 'https://github.com/Alma1314/LKM-bot/edit/master/docs/:path',
+          pattern: 'https://github.com/AstrBotdevs/AstrBot/edit/master/docs/:path',
           text: 'Edit this page on GitHub',
         },
         logo: '/favicon.svg',
+        logoLink: '/en/what-is-bot',
         socialLinks: [
-          { icon: "github", link: "https://github.com/Alma1314/LKM-bot" },
+          { icon: "github", link: "https://github.com/AstrBotDevs/AstrBot" },
         ],
+        footer: {
+          message: 'Deployed on&nbsp' +
+            '<a href="https://www.rainyun.com/NjY3OTQ5_" class="deployment-link" style="display: inline-flex; align-items: center;">' +
+            '<img src="https://www.rainyun.com/img/logo.d193755d.png" width="50" alt="Rainyun Logo">' +
+            '</a>',
+        }
       }
     },
   },

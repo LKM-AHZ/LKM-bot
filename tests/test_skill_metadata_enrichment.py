@@ -16,72 +16,47 @@ from bot.core.skills.skill_manager import (
 # ---------- _parse_frontmatter_description tests ----------
 
 
-def test_parse_frontmatter_description():
-    text = (
-        "---\n"
-        "name: screenshot-capture\n"
-        "description: Captures full-page screenshots of web pages. "
-        "Use when user asks to screenshot, take a picture of a page, "
-        "截图, or needs a visual snapshot of any URL.\n"
-        "---\n"
-        "# Screenshot Skill\n"
-    )
-    desc = _parse_frontmatter_description(text)
-    assert "Captures full-page screenshots" in desc
-    assert "截图" in desc
-
-
-def test_parse_frontmatter_description_only():
-    text = "---\ndescription: legacy skill\n---\n# Title\n"
-    assert _parse_frontmatter_description(text) == "legacy skill"
-
-
-def test_parse_frontmatter_empty():
-    assert _parse_frontmatter_description("no frontmatter") == ""
-    assert _parse_frontmatter_description("") == ""
-
-
-def test_parse_frontmatter_missing_end_delimiter():
-    text = "---\ndescription: broken\n"
-    assert _parse_frontmatter_description(text) == ""
-
-
-def test_parse_frontmatter_quoted_description():
-    text = '---\ndescription: "quoted value"\n---\n'
-    assert _parse_frontmatter_description(text) == "quoted value"
-
-
-def test_parse_frontmatter_multiline_literal_description():
-    text = (
-        "---\n"
-        "name: humanizer-zh\n"
-        "description: |\n"
-        "  去除文本中的 AI 生成痕迹。\n"
-        "  适用于编辑或审阅文本，使其听起来更自然。\n"
-        "---\n"
-    )
-    assert _parse_frontmatter_description(text) == (
-        "去除文本中的 AI 生成痕迹。\n适用于编辑或审阅文本，使其听起来更自然。"
-    )
-
-
-def test_parse_frontmatter_multiline_folded_description():
-    text = (
-        "---\n"
-        "name: humanizer-zh\n"
-        "description: >\n"
-        "  去除文本中的 AI 生成痕迹。\n"
-        "  适用于编辑或审阅文本，使其听起来更自然。\n"
-        "---\n"
-    )
-    assert _parse_frontmatter_description(text) == (
-        "去除文本中的 AI 生成痕迹。 适用于编辑或审阅文本，使其听起来更自然。"
-    )
-
-
-def test_parse_frontmatter_invalid_yaml_returns_empty():
-    text = "---\ndescription: [broken\n---\n"
-    assert _parse_frontmatter_description(text) == ""
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "---\n"
+            "name: screenshot-capture\n"
+            "description: Captures full-page screenshots of web pages. "
+            "Use when user asks to screenshot, 截图, or needs a visual snapshot.\n"
+            "---\n"
+            "# Screenshot Skill\n",
+            "Captures full-page screenshots of web pages. "
+            "Use when user asks to screenshot, 截图, or needs a visual snapshot.",
+        ),
+        ("---\ndescription: legacy skill\n---\n# Title\n", "legacy skill"),
+        ("no frontmatter", ""),
+        ("", ""),
+        ("---\ndescription: broken\n", ""),
+        ('---\ndescription: "quoted value"\n---\n', "quoted value"),
+        (
+            "---\n"
+            "name: humanizer-zh\n"
+            "description: |\n"
+            "  去除文本中的 AI 生成痕迹。\n"
+            "  适用于编辑或审阅文本，使其听起来更自然。\n"
+            "---\n",
+            "去除文本中的 AI 生成痕迹。\n适用于编辑或审阅文本，使其听起来更自然。",
+        ),
+        (
+            "---\n"
+            "name: humanizer-zh\n"
+            "description: >\n"
+            "  去除文本中的 AI 生成痕迹。\n"
+            "  适用于编辑或审阅文本，使其听起来更自然。\n"
+            "---\n",
+            "去除文本中的 AI 生成痕迹。 适用于编辑或审阅文本，使其听起来更自然。",
+        ),
+        ("---\ndescription: [broken\n---\n", ""),
+    ],
+)
+def test_parse_frontmatter_description(text: str, expected: str):
+    assert _parse_frontmatter_description(text) == expected
 
 
 # ---------- build_skills_prompt tests ----------

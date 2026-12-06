@@ -1,5 +1,3 @@
-from collections.abc import AsyncGenerator
-
 from bot.core import logger
 from bot.core.platform.bot_message_event import BotMessageEvent
 from bot.core.platform.message_type import MessageType
@@ -16,10 +14,11 @@ class WhitelistCheckStage(Stage):
         self.enable_whitelist_check = ctx.bot_config["platform_settings"][
             "enable_id_white_list"
         ]
-        self.whitelist = ctx.bot_config["platform_settings"]["id_whitelist"]
-        self.whitelist = [
-            str(i).strip() for i in self.whitelist if str(i).strip() != ""
-        ]
+        self.whitelist = {
+            stripped
+            for item in ctx.bot_config["platform_settings"]["id_whitelist"]
+            if (stripped := str(item).strip())
+        }
         self.wl_ignore_admin_on_group = ctx.bot_config["platform_settings"][
             "wl_ignore_admin_on_group"
         ]
@@ -31,7 +30,7 @@ class WhitelistCheckStage(Stage):
     async def process(
         self,
         event: BotMessageEvent,
-    ) -> None | AsyncGenerator[None, None]:
+    ) -> None:
         if not self.enable_whitelist_check:
             # 白名单检查未启用
             return

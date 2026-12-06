@@ -20,4 +20,4 @@ onMounted(() => {
 })
 </script>
 
-[View the Agent Sandbox Environment guide](/en/use/bot-agent-sandbox.html)
+[View the Agent Sandbox Environment guide](./bot-agent-sandbox.md)

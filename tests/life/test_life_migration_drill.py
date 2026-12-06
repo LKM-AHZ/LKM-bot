@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
 from bot.core.db.po import PlatformMessageHistory
+from bot.core.db.sqlite import SQLiteDatabase
 from bot.life.migration.drill import (
     ROLLBACK_LIMIT_SECONDS,
     build_synthetic_source,

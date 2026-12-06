@@ -1,7 +1,7 @@
 """Tests for per-tool permission management."""
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -404,8 +404,10 @@ class TestUpdateToolPermission:
         )
         assert "target_tool" in message
 
-        stored = await sp.global_get("tool_permissions", {})
-        assert stored["_default"]["target_tool"] == "admin"
+        stored = await sp.get_async(
+            "global_resource_settings", "global", "bot/tools/target_tool", {}
+        )
+        assert stored["permission"] == "admin"
 
     @pytest.mark.asyncio
     async def test_reject_runtime_tool(self):

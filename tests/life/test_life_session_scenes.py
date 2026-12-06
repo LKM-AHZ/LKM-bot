@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from bot.core.message.components import At, Plain, Reply
+from bot.core.message.components import Plain, Reply
 from bot.core.message.message_event_result import MessageChain
 from bot.life.config import (
     HeartFlowConfig,

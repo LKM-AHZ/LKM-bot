@@ -1,8 +1,10 @@
-import sys
 import typing as T
+from collections.abc import Mapping
+from typing import override
 
 import bot.core.message.components as Comp
-from bot.core import logger, sp
+from bot.core import bot_config, logger, sp
+from bot.core.i18n import get_config_locale, translate
 from bot.core.message.message_event_result import MessageChain
 from bot.core.provider.entities import (
     LLMResponse,
@@ -15,11 +17,6 @@ from ...response import AgentResponseData
 from ...run_context import ContextWrapper, TContext
 from ..base import AgentResponse, AgentState, BaseAgentRunner
 from .dify_api_client import DifyAPIClient
-
-if sys.version_info >= (3, 12):
-    from typing import override
-else:
-    from typing_extensions import override
 
 
 class DifyAgentRunner(BaseAgentRunner[TContext]):
@@ -181,7 +178,17 @@ class DifyAgentRunner(BaseAgentRunner[TContext]):
         match self.api_type:
             case "chat" | "agent" | "chatflow":
                 if not prompt:
-                    prompt = "请描述这张图片。"
+                    locale = get_config_locale(bot_config)
+                    agent_ctx = getattr(self, "run_context", None)
+                    ctx_obj = getattr(agent_ctx, "context", None)
+                    ctx = getattr(ctx_obj, "context", None)
+                    event = getattr(ctx_obj, "event", None)
+                    if ctx is not None and hasattr(ctx, "get_config"):
+                        umo = getattr(event, "unified_msg_origin", None)
+                        cfg = ctx.get_config(umo=umo)
+                        if isinstance(cfg, Mapping):
+                            locale = get_config_locale(cfg)
+                    prompt = translate("dify_image_default_prompt", locale=locale)
 
                 async for chunk in self.api_client.chat_messages(
                     inputs={

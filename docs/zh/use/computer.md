@@ -20,4 +20,4 @@ onMounted(() => {
 })
 </script>
 
-[查看 Agent 沙盒环境文档](/use/bot-agent-sandbox.html)
+[查看 Agent 沙盒环境文档](./bot-agent-sandbox.md)

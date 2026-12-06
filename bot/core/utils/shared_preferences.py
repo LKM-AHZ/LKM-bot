@@ -317,6 +317,70 @@ class SharedPreferences:
             return default
         return deepcopy(preference.value["val"])
 
+    @deprecated(version="4.0.0", reason="Use range_get_async() instead.")
+    def range_get(
+        self,
+        scope: str,
+        scope_id: str | None = None,
+        key: str | None = None,
+    ) -> list[Preference]:
+        """Synchronously get preferences matching the supplied range.
+
+        Historical values are loaded on demand through a dedicated synchronous
+        database connection, then values written by this process are overlaid to
+        preserve immediate read-after-write visibility without startup preload.
+
+        Args:
+            scope: Preference scope to query.
+            scope_id: Optional identifier within the scope.
+            key: Optional preference key.
+
+        Returns:
+            Preferences matching the supplied filters.
+        """
+        get_sync = getattr(self.db_helper, "get_preferences_sync", None)
+        if get_sync is None:
+            if not self._warned_sync_range_read_unsupported:
+                self._warned_sync_range_read_unsupported = True
+                logger.warning(
+                    "SharedPreferences sync range_get() is not supported by "
+                    "database backend %s; returning process-local values only. "
+                    "Use range_get_async() instead.",
+                    type(self.db_helper).__name__,
+                )
+            persisted: list[Preference] = []
+        else:
+            try:
+                persisted = get_sync(scope, scope_id, key)
+            except Exception as exc:
+                logger.warning(
+                    "SharedPreferences sync range_get() failed for %s/%s/%s: %s",
+                    scope,
+                    scope_id,
+                    key,
+                    exc,
+                )
+                persisted = []
+
+        values = {
+            (preference.scope, preference.scope_id, preference.key): preference
+            for preference in persisted
+        }
+        with self._cache_lock:
+            for (cache_scope, cache_scope_id, cache_key), value in self._cache.items():
+                if (
+                    cache_scope == scope
+                    and (scope_id is None or cache_scope_id == scope_id)
+                    and (key is None or cache_key == key)
+                ):
+                    values[(cache_scope, cache_scope_id, cache_key)] = Preference(
+                        scope=cache_scope,
+                        scope_id=cache_scope_id,
+                        key=cache_key,
+                        value={"val": deepcopy(value)},
+                    )
+        return list(values.values())
+
     async def range_get_async(
         self,
         scope: str,
@@ -480,6 +544,55 @@ class SharedPreferences:
     # ====
     # DEPRECATED METHODS
     # ====
+
+    @deprecated(
+        version="4.0.0",
+        reason="Use put_async() instead. Plugins: use PluginKVStoreMixin.put_kv_data().",
+    )
+    def put(
+        self, key, value, scope: str | None = None, scope_id: str | None = None
+    ) -> None:
+        """设置偏好设置（已弃用）"""
+        operation: _WriteOperation = (
+            "put",
+            scope or "unknown",
+            scope_id or "unknown",
+            key,
+            deepcopy(value),
+            None,
+        )
+        self._submit_write(operation)
+
+    @deprecated(
+        version="4.0.0",
+        reason="Use remove_async() instead. Plugins: use PluginKVStoreMixin.delete_kv_data().",
+    )
+    def remove(
+        self, key, scope: str | None = None, scope_id: str | None = None
+    ) -> None:
+        """删除偏好设置（已弃用）"""
+        operation: _WriteOperation = (
+            "remove",
+            scope or "unknown",
+            scope_id or "unknown",
+            key,
+            None,
+            None,
+        )
+        self._submit_write(operation)
+
+    @deprecated(version="4.0.0", reason="Use clear_async() instead.")
+    def clear(self, scope: str | None = None, scope_id: str | None = None) -> None:
+        """清空偏好设置（已弃用）"""
+        operation: _WriteOperation = (
+            "clear",
+            scope or "unknown",
+            scope_id or "unknown",
+            None,
+            None,
+            None,
+        )
+        self._submit_write(operation)
 
     @deprecated(
         version="4.0.0",

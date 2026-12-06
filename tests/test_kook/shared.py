@@ -4,11 +4,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
 
-from bot.core.platform import BotMessage, MessageType
 from bot.core.message.components import (
     File,
     Record,
 )
+from bot.core.platform import BotMessage, MessageType
 
 CURRENT_DIR = Path(__file__).parent
 TEST_DATA_DIR = CURRENT_DIR / "data"

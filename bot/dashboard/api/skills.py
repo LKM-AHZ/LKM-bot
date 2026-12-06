@@ -135,6 +135,11 @@ async def update_skill_by_name(
             {
                 "name": skill_name,
                 "active": payload.active_value(),
+                **(
+                    {"resource_key": payload.resource_key}
+                    if payload.resource_key is not None
+                    else {}
+                ),
             }
         )
     )
@@ -160,16 +165,14 @@ async def download_skill_by_name(
 
 @router.get("/skills/files")
 async def list_skill_files_by_name(
-    request: Request,
     skill_name: str,
+    path: str = "",
+    resource_key: str | None = None,
     _auth: AuthContext = Depends(require_skill_scope),
     service: SkillsService = Depends(get_service),
 ):
     return await _run(
-        lambda: service.list_skill_files(
-            skill_name,
-            request.query_params.get("path", ""),
-        )
+        lambda: service.list_skill_files(skill_name, path, resource_key=resource_key)
     )
 
 
@@ -177,10 +180,13 @@ async def list_skill_files_by_name(
 async def get_skill_file_by_name(
     skill_name: str,
     path: str,
+    resource_key: str | None = None,
     _auth: AuthContext = Depends(require_skill_scope),
     service: SkillsService = Depends(get_service),
 ):
-    return await _run(lambda: service.get_skill_file(skill_name, path))
+    return await _run(
+        lambda: service.get_skill_file(skill_name, path, resource_key=resource_key)
+    )
 
 
 @router.put("/skills/file")
@@ -197,6 +203,7 @@ async def update_skill_file_by_name(
                 "name": skill_name,
                 "path": path,
                 "content": payload.content,
+                "resource_key": payload.resource_key,
             }
         )
     )
@@ -264,6 +271,11 @@ async def update_skill(
             {
                 "name": skill_name,
                 "active": payload.active_value(),
+                **(
+                    {"resource_key": payload.resource_key}
+                    if payload.resource_key is not None
+                    else {}
+                ),
             }
         )
     )

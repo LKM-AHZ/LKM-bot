@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from inspect import signature
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -17,7 +17,6 @@ from bot.dashboard.api.chat import (
 )
 from bot.dashboard.services.chat_service import (
     ChatService,
-    ChatServiceError,
 )
 
 
@@ -32,7 +31,7 @@ class FakeHistory:
         self.sender_name = "bot"
         self.content = content
         self.turn_id = "turn-1"
-        self.created_at = datetime.now(timezone.utc)
+        self.created_at = datetime.now(UTC)
         self.updated_at = self.created_at
 
     def model_dump(self) -> dict:
@@ -101,8 +100,8 @@ async def test_get_session_returns_complete_content_and_pagination_metadata(
                 creator="owner",
                 display_name="Session title",
                 is_group=0,
-                created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+                created_at=datetime(2026, 1, 1, tzinfo=UTC),
+                updated_at=datetime(2026, 1, 1, tzinfo=UTC),
             )
 
         async def get_project_by_session(self, **kwargs):
@@ -141,7 +140,7 @@ async def test_real_history_pagination_and_count_are_scope_isolated(tmp_path):
     db = SQLiteDatabase(str(tmp_path / "history.db"))
     await db.initialize()
     manager = PlatformMessageHistoryManager(db)
-    base_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base_time = datetime(2026, 1, 1, tzinfo=UTC)
     async with db.get_db() as session:
         async with session.begin():
             session.add_all(

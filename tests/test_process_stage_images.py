@@ -15,7 +15,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from PIL import Image as PILImage
 
-from bot.core.agent.events import ExecutionMetrics, TextDelta
 from bot.core.agent.message import (
     ImageURLPart,
     Message,
@@ -24,7 +23,6 @@ from bot.core.agent.message import (
     load_messages,
 )
 from bot.core.agent.output import PlainOutput
-from bot.core.agent.tool import FunctionTool, ToolSet
 from bot.core.bot_agent_runtime import BotAgentRuntime
 from bot.core.bot_agent_runtime import main_agent as main
 from bot.core.bot_agent_runtime import session as native_session
@@ -43,8 +41,8 @@ from bot.core.pipeline.process_stage.method.agent_sub_stages import (
     internal,
 )
 from bot.core.pipeline.process_stage.stage import ProcessStage
-from bot.core.platform.bot_message_event import BotMessageEvent
 from bot.core.platform.bot_message import BotMessage, MessageMember
+from bot.core.platform.bot_message_event import BotMessageEvent
 from bot.core.platform.message_type import MessageType
 from bot.core.platform.platform_metadata import PlatformMetadata
 from bot.core.provider.entities import LLMResponse, ProviderRequest
@@ -473,6 +471,9 @@ async def test_profile_reload_and_concurrent_requests(harness, tmp_path):
     with PILImage.open(results["other"].image_urls[0]) as image:
         assert max(image.size) == 60
     assert harness.provider.provider_config == before
+
+
+@pytest.mark.asyncio
 @pytest.mark.asyncio
 async def test_plugin_request_extra_metadata_hook_and_history(
     harness, tmp_path, monkeypatch

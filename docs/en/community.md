@@ -12,7 +12,7 @@ This documentation may not cover all features comprehensively. If you have any q
 
 For formal inquiries, please reach out to us via email first:
 
-- <community@astrbot.app>
+- <community@bot.app>
 
 ### GitHub
 
@@ -38,8 +38,13 @@ Welcome to submit Issues or Pull Requests:
 - Group 15: 258637629
 - Group 16: 1044542496
 - Group 17: 201300335
-- Group 18: 167034393
-- **LKMBot Core Development Group: 975206796** (LKMBot development members are usually active here. Welcome to anyone interested in programming/AI technology~)
+- Group 18: 167034393 
+- Chit-chat Group: 975206796
+- Developer Group: 1039761811
+
+### Tencent Channel
+
+<https://pd.qq.com/s/7o9bthcr47>
 
 ## Become an LKMBot Organization Member
 

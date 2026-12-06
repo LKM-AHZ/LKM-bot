@@ -8,7 +8,7 @@ outline: deep
 
 LKMBot 的配置文件是一个 JSON 格式的文件。LKMBot 会在启动时读取这个文件，并根据文件中的配置来初始化 LKMBot，其路径位于 `data/cmd_config.json`。
 
-> 在 LKMBot v4.0.0 版本及之后，我们引入了[多配置文件](https://blog.astrbot.app/posts/what-is-changed-in-4.0.0/#%E5%A4%9A%E9%85%8D%E7%BD%AE%E6%96%87%E4%BB%B6)的概念。`data/cmd_config.json` 作为默认配置文件 `default`。其他您在 WebUI 新建的配置文件会存储在 `data/config/` 目录下，以 `abconf_` 开头。
+> 在 LKMBot v4.0.0 版本及之后，我们引入了[多配置文件](https://blog.bot.app/posts/what-is-changed-in-4.0.0/#%E5%A4%9A%E9%85%8D%E7%BD%AE%E6%96%87%E4%BB%B6)的概念。`data/cmd_config.json` 作为默认配置文件 `default`。其他您在 WebUI 新建的配置文件会存储在 `data/config/` 目录下，以 `abconf_` 开头。
 
 WebUI 中，按机器人或会话使用的行为配置（含文本转图像）在 `配置文件` 页面管理；全局运行、日志、网络和 WebUI 安全等配置在 `系统设置` 页面管理。模型连接和机器人连接分别在 `模型提供商` 和 `机器人` 页面管理。
 
@@ -41,8 +41,8 @@ LKMBot 默认配置如下：
             "interval": "1.5,3.5",
             "log_base": 2.6,
             "words_count_threshold": 150,
-            "regex": ".*?[。？！~…]+|.+$",
-            "content_cleanup_rule": "",
+            "regex": "(?>“[^”]*”|\\[[^\\]]*\\]|「[^」]*」|（[^）]*）|[^。])*?。|[\\s\\S]+\\Z",
+            "content_cleanup_rule": "[。.]+(?=\\s*\\Z)",
         },
         "no_permission_reply": True,
         "empty_mention_waiting": True,
@@ -111,11 +111,15 @@ LKMBot 默认配置如下：
     "admins_id": ["bot"],
     "t2i": False,
     "t2i_word_threshold": 150,
+    "t2i_strategy": "remote",
+    "t2i_endpoint": "",
+    "t2i_use_file_service": False,
+    "t2i_active_template": "base",
     "http_proxy": "",
     "no_proxy": ["localhost", "127.0.0.1", "::1"],
     "dashboard": {
         "enable": True,
-        "username": "lkmbot",
+        "username": "bot",
         "password": "<your_password_md5>",
         "jwt_secret": "",
         "host": "0.0.0.0",
@@ -160,6 +164,8 @@ LKMBot 默认配置如下：
 #### `platform_settings.unique_session`
 
 是否启用「隔离对话」。默认为 `false`。启用后，支持隔离的渠道会为每位群成员使用独立上下文；不支持隔离的渠道仍使用原有上下文。`/new` 和 `/reset` 的权限由[指令管理设置](../use/command.md)决定，默认跟随对话是否隔离。
+
+该开关同时会改写群消息的会话标识，但**仅对支持隔离的渠道生效**（不支持隔离的渠道不改写）：`session_id` 变为平台相关的复合 ID（如 QQ 上为 `发送者ID_群ID`，钉钉上仅为 `发送者ID`），`unified_msg_origin` 也随之变化。插件如需以群为单位存储或查询数据，应使用 `event.get_group_id()` 获取原始群号，详见[处理消息事件](./star/guides/listen-message-event.md)。
 
 #### `platform_settings.rate_limit`
 
@@ -221,8 +227,8 @@ ID 白名单。填写后，将只处理所填写的 ID 发来的消息事件。�
 - `interval`: 分段间隔时间。对于 `random` 方法，填写两个逗号分隔的数字，表示最小和最大间隔时间（单位：秒）。对于 `log` 方法，填写一个数字，表示对数基底。默认为 `"1.5,3.5"`。
 - `log_base`: 对数基底，仅在 `interval_method` 为 `log` 时适用。默认为 `2.6`。
 - `words_count_threshold`: 分段回复的字数上限。只有字数小于此值的消息才会被分段，超过此值的长消息将直接发送（不分段）。默认为 `150`。
-- `regex`: 用于分隔一段消息。默认情况下会根据句号、问号等标点符号分隔。`re.findall(r'<regex>', text)`。默认值为 `".*?[。？！~…]+|.+$"`。
-- `content_cleanup_rule`: 移除分段后的内容中的指定的内容。支持正则表达式。如填写 `[。？！]` 将移除所有的句号、问号、感叹号。`re.sub(r'<regex>', '', text)`。
+- `regex`: 用于分段的正则表达式。默认按成对引号和括号外的中文句号分段，保留引号和括号内的标点。
+- `content_cleanup_rule`: 用于清理每段内容的正则表达式。默认移除每段末尾的中英文句号，更符合常见的中文群聊风格。比如`我到了。你慢慢来。`会分成`我到了`和`你慢慢来`两条消息。
 
 #### `platform_settings.no_permission_reply`
 
@@ -486,9 +492,24 @@ Added in `v4.3.5`
 
 文本转图像的字数阈值。默认为 `150`。当用户发送的消息超过此字数时，机器人会将消息渲染成图片发送给用户。
 
+### `t2i_strategy`
+
+文本转图像的渲染策略。可选值为 `local` 和 `remote`。默认为 `remote`。
+
+- `local`: 使用 LKMBot 本地的文本转图像服务进行渲染。效果较差，但不依赖外部服务。
+- `remote`: 使用远程的文本转图像服务进行渲染。默认使用 LKMBot 官方提供的服务，效果较好。
+
+### `t2i_endpoint`
+
+LKMBot API 的地址。用于渲染 Markdown 图片。当 `t2i_strategy` 为 `remote` 时生效。默认为空，表示使用 LKMBot 官方提供的服务。
+
+### `t2i_use_file_service`
+
+是否启用文件服务。默认为 `false`。启用后，机器人会将渲染的图片以 HTTP 文件外链的形式提供给消息平台。此配置项依赖于 `callback_api_base` 的配置。
+
 ### `http_proxy`
 
-HTTP 代理。如 `http://localhost:7890`。Docker 部署时请填写 LKMBot 容器能访问到的地址，见 [Docker 部署](/deploy/bot/docker.md)。
+HTTP 代理。如 `http://localhost:7890`。Docker 部署时请填写 LKMBot 容器能访问到的地址，见 [Docker 部署](../deploy/bot/docker.md)。
 
 ### `no_proxy`
 

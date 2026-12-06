@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -204,7 +204,7 @@ async def test_api_key_project_rejects_workspace_path_without_custom_type():
 @pytest.mark.asyncio
 async def test_api_key_project_defaults_to_managed_project_workspace():
     """API key projects should default to a managed per-project workspace."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     project = SimpleNamespace(
         project_id="project-1",
         title="Managed project",

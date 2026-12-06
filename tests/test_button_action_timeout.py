@@ -14,8 +14,8 @@ from bot.core.platform import (
     MessageMember,
     MessageType,
     PlatformMetadata,
+    button_interaction,
 )
-from bot.core.platform import button_interaction
 from bot.core.platform.sources.dingtalk import dingtalk_adapter
 from bot.core.platform.sources.discord.components import action_rows_to_discord_view
 from bot.core.platform.sources.kook.kook_event import KookEvent

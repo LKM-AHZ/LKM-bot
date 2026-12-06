@@ -342,8 +342,8 @@ async def test_shadow_runtime_records_without_continuing():
 
 @pytest.mark.asyncio
 async def test_rollout_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
-    from bot.dashboard.api import life as life_api
     import bot.life.service as life_service_module
+    from bot.dashboard.api import life as life_api
 
     async def report(days: int) -> dict:
         return {"window_days": days, "turns": 3}
@@ -363,8 +363,8 @@ async def test_rollout_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_rollout_endpoint_without_service(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from bot.dashboard.api import life as life_api
     import bot.life.service as life_service_module
+    from bot.dashboard.api import life as life_api
 
     monkeypatch.setattr(life_service_module, "get_life_service", lambda: None)
 

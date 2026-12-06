@@ -19,12 +19,12 @@ outline: deep
 2. 点击右上角的 `Use this template`
 3. 然后点击 `Create new repository`。
 4. 在 `Repository name` 处填写您的插件名。插件名格式:
-   - 推荐以 `bot_plugin_` 开头；
+   - 推荐以 `astrbot_plugin_` 开头；
    - 不能包含空格；
    - 保持全部字母小写；
    - 尽量简短。
 
-![image](https://files.astrbot.app/docs/source/images/plugin/image.png)
+![image](https://files.bot.app/docs/source/images/plugin/image.png)
 
 5. 点击右下角的 `Create repository`。
 
@@ -33,7 +33,7 @@ outline: deep
 Clone LKMBot 项目本体和刚刚创建的插件仓库到本地。
 
 ```bash
-git clone https://github.com/Alma1314/LKM-bot.git
+git clone https://github.com/AstrBotDevs/AstrBot
 mkdir -p LKMBot/data/plugins
 cd LKMBot/data/plugins
 git clone 插件仓库地址
@@ -50,7 +50,7 @@ git clone 插件仓库地址
 
 LKMBot 采用在运行时注入插件的机制。因此，在调试插件时，需要启动 LKMBot 本体。
 
-插件的代码修改后，在 LKMBot WebUI 的 `插件` 页找到自己的插件，点击插件卡片上的刷新图标（`重载插件`）。如果插件加载失败，可在同一页面的 `加载失败插件` 列表中点击对应插件的 `重载` 按钮。
+插件的代码修改后，在 LKMBot WebUI 的 `插件 → 已安装` 页面找到插件卡片，点击刷新图标（`重载插件`）。加载失败的插件卡片同样支持重载。
 
 ### 插件依赖管理
 
@@ -66,7 +66,7 @@ LKMBot 采用在运行时注入插件的机制。因此，在调试插件时，�
 
 ```python
 from bot.api.event import filter, BotMessageEvent, MessageEventResult
-from bot.core.star import Context, Star
+from bot.api.star import Context, Star
 from bot.api import logger  # 使用 bot 提供的 logger 接口
 
 
@@ -106,17 +106,17 @@ class MyPlugin(Star):
 
 `BotMessageEvent` 是 LKMBot 的消息事件对象。你可以通过 `BotMessageEvent` 来获取消息发送者、消息内容等信息。
 
-### BotMessage
+### AstrBotMessage
 
-`BotMessage` 是 LKMBot 的消息对象。你可以通过 `BotMessage` 来查看消息适配器下发的消息的具体内容。通过 `event.message_obj` 获取。
+`AstrBotMessage` 是 LKMBot 的消息对象。你可以通过 `AstrBotMessage` 来查看消息适配器下发的消息的具体内容。通过 `event.message_obj` 获取。
 
 ```py{11}
-class BotMessage:
+class AstrBotMessage:
     """LKMBot 的消息对象"""
 
     type: MessageType  # 消息类型
     self_id: str  # 机器人的识别id
-    session_id: str  # 会话id。取决于 unique_session 的设置。
+    session_id: str  # 会话id。此处保存平台适配器给出的原始值；开启隔离对话后，事件对象的 session_id 会被改写。
     message_id: str  # 消息id
     group_id: str = ""  # 群组id，如果为私聊，则为空
     sender: MessageMember  # 发送者
@@ -129,6 +129,9 @@ class BotMessage:
 ```
 
 其中，`raw_message` 是消息平台适配器的**原始消息对象**。
+
+> [!NOTE]
+> 上面的 `session_id` 是**消息对象**上的值。事件对象 `event.session_id` 与 `event.unified_msg_origin` 会在开启隔离对话（`platform_settings.unique_session`）时被改写，以群为单位存储数据请使用 `event.get_group_id()`。详见[处理消息事件](./guides/listen-message-event.md)。
 
 ### 消息链
 
@@ -225,7 +228,7 @@ async def on_message(self, event: BotMessageEvent):
 
 你可以在插件目录下添加一个 `logo.png` 文件，作为插件的 Logo 显示在插件市场中。请保持长宽比为 1:1，推荐尺寸为 256x256。
 
-![插件 logo 示例](https://files.astrbot.app/docs/source/images/plugin/plugin_logo.png)
+![插件 logo 示例](https://files.bot.app/docs/source/images/plugin/plugin_logo.png)
 
 ### 插件展示名
 
@@ -330,7 +333,7 @@ from bot.api.event import filter, BotMessageEvent
 
 ```python
 from bot.api.event import filter, BotMessageEvent
-from bot.core.star import Context, Star
+from bot.api.star import Context, Star
 
 
 class MyPlugin(Star):
@@ -390,11 +393,11 @@ async def sub(self, event: BotMessageEvent, a: int, b: int):
 
 当用户没有输入子指令时，会报错并渲染出该指令组的树形结构。
 
-![image](https://files.astrbot.app/docs/source/images/plugin/image-1.png)
+![image](https://files.bot.app/docs/source/images/plugin/image-1.png)
 
-![image](https://files.astrbot.app/docs/source/images/plugin/898a169ae7ed0478f41c0a7d14cb4d64.png)
+![image](https://files.bot.app/docs/source/images/plugin/898a169ae7ed0478f41c0a7d14cb4d64.png)
 
-![image](https://files.astrbot.app/docs/source/images/plugin/image-2.png)
+![image](https://files.bot.app/docs/source/images/plugin/image-2.png)
 
 理论上，指令组可以无限嵌套！
 
@@ -517,8 +520,8 @@ async def helloworld(self, event: BotMessageEvent):
 from bot.api.event import filter, BotMessageEvent
 
 
-@filter.on_bot_loaded()
-async def on_bot_loaded(self):
+@filter.on_astrbot_loaded()
+async def on_astrbot_loaded(self):
     print("LKMBot 初始化完成")
 ```
 
@@ -532,7 +535,7 @@ ProviderRequest 对象包含了 LLM 请求的所有信息，包括请求的文�
 
 ```python
 from bot.api.event import filter, BotMessageEvent
-from bot.core.provider.entities import ProviderRequest
+from bot.api.provider import ProviderRequest
 
 
 @filter.on_llm_request()
@@ -590,7 +593,7 @@ async def my_custom_hook_1(
 
 ```python
 from bot.api.event import filter, BotMessageEvent
-from bot.core.provider.entities import LLMResponse
+from bot.api.provider import LLMResponse
 
 
 @filter.on_llm_response()
@@ -612,7 +615,7 @@ async def on_llm_resp(
 from bot.api.event import filter, BotMessageEvent
 # LKMBot v4.30.0 之前的导入方式：
 # from bot.core.agent.run_context import ContextWrapper
-# from bot.core.bot_agent_context import BotAgentContext
+# from bot.core.astr_agent_context import BotAgentContext
 from bot.api.agents import BotAgentContext, ContextWrapper
 
 
@@ -690,10 +693,10 @@ async def on_llm_tool_respond(
 
 ```python
 from bot.api.event import filter, BotMessageEvent
-from bot.core.provider.entities import LLMResponse
+from bot.api.provider import LLMResponse
 # LKMBot v4.30.0 之前的导入方式：
 # from bot.core.agent.run_context import ContextWrapper
-# from bot.core.bot_agent_context import BotAgentContext
+# from bot.core.astr_agent_context import BotAgentContext
 from bot.api.agents import BotAgentContext, ContextWrapper
 
 
@@ -866,7 +869,7 @@ async def test(self, event: BotMessageEvent):
     yield event.chain_result([node])
 ```
 
-![发送群合并转发消息](https://files.astrbot.app/docs/source/images/plugin/image-4.png)
+![发送群合并转发消息](https://files.bot.app/docs/source/images/plugin/image-4.png)
 
 #### 发送视频消息
 
@@ -887,7 +890,7 @@ async def test(self, event: BotMessageEvent):
     yield event.chain_result([music])
 ```
 
-![发送视频消息](https://files.astrbot.app/docs/source/images/plugin/db93a2bb-671c-4332-b8ba-9a91c35623c2.png)
+![发送视频消息](https://files.bot.app/docs/source/images/plugin/db93a2bb-671c-4332-b8ba-9a91c35623c2.png)
 
 #### 发送 QQ 表情
 
@@ -906,7 +909,7 @@ async def test(self, event: BotMessageEvent):
     yield event.chain_result([Face(id=21), Plain("你好呀")])
 ```
 
-![发送 QQ 表情](https://files.astrbot.app/docs/source/images/plugin/image-5.png)
+![发送 QQ 表情](https://files.bot.app/docs/source/images/plugin/image-5.png)
 
 ### 控制事件传播
 
@@ -931,7 +934,7 @@ async def check_ok(self, event: BotMessageEvent):
 
 LKMBot 提供了”强大“的配置解析和可视化功能。能够让用户在管理面板上直接配置插件，而不需要修改代码。
 
-![image](https://files.astrbot.app/docs/source/images/plugin/QQ_1738149538737.png)
+![image](https://files.bot.app/docs/source/images/plugin/QQ_1738149538737.png)
 
 **Schema 介绍**
 
@@ -1013,26 +1016,28 @@ API Key、访问令牌和密码等敏感字符串应设置 `"secret": true`。�
 
 其中，如果启用了代码编辑器，效果如下图所示:
 
-![editor_mode](https://files.astrbot.app/docs/source/images/plugin/image-6.png)
+![editor_mode](https://files.bot.app/docs/source/images/plugin/image-6.png)
 
-![editor_mode_fullscreen](https://files.astrbot.app/docs/source/images/plugin/image-7.png)
+![editor_mode_fullscreen](https://files.bot.app/docs/source/images/plugin/image-7.png)
 
-**_special** 字段仅 v4.0.0 之后可用。目前支持填写 `select_provider`, `select_provider_tts`, `select_provider_stt`, `select_persona`，用于让用户快速选择用户在 WebUI 上已经配置好的模型提供商、人设等数据。结果均为字符串。以 select_provider 为例，将呈现以下效果:
+`_special` 字段自 v4.0.0 起可用。`select_persona` 用于选择已配置的人格，保存人格 ID。
 
-![image](https://files.astrbot.app/docs/source/images/plugin/image.png)
+模型单选支持 `select_provider`（对话）、`select_provider_stt`（语音识别）、`select_provider_tts`（语音合成）、`select_provider_embedding`（嵌入）、`select_provider_rerank`（重排序）和 `select_provider_decision`（判断）。字段保存所选提供商实例的 ID。下图以 `select_provider` 为例：
+
+![image](https://files.bot.app/docs/source/images/plugin/image.png)
 
 **使用配置**
 
 LKMBot 在载入插件时会检测插件目录下是否有 `_conf_schema.json` 文件，如果有，会自动解析配置并保存在 `data/config/<plugin_name>_config.json` 下（依照 Schema 创建的配置文件实体），并在实例化插件类时传入给 `__init__()`。
 
 ```py
-from bot.api import BotConfig
+from bot.api import AstrBotConfig
 
 
 class ConfigPlugin(Star):
     def __init__(
-        self, context: Context, config: BotConfig
-    ):  # BotConfig 继承自 Dict，拥有字典的所有方法
+        self, context: Context, config: AstrBotConfig
+    ):  # AstrBotConfig 继承自 Dict，拥有字典的所有方法
         super().__init__(context)
         self.config = config
         print(self.config)
@@ -1059,7 +1064,57 @@ async def on_aiocqhttp(self, event: BotMessageEvent, text: str):
     yield event.image_result(url)
 ```
 
-![image](https://files.astrbot.app/docs/source/images/plugin/image-3.png)
+![image](https://files.bot.app/docs/source/images/plugin/image-3.png)
+
+#### 自定义(基于 HTML)
+
+如果你觉得上面渲染出来的图片不够美观，你可以使用自定义的 HTML 模板来渲染图片。
+
+LKMBot 支持使用 `HTML + Jinja2` 的方式来渲染文转图模板。
+
+```py{7}
+# 自定义的 Jinja2 模板，支持 CSS
+TMPL = """
+<div style="font-size: 32px;">
+<h1 style="color: black">Todo List</h1>
+
+<ul>
+{% for item in items %}
+    <li>{{ item }}</li>
+{% endfor %}
+</div>
+"""
+
+
+@filter.command("todo")
+async def custom_t2i_tmpl(self, event: BotMessageEvent):
+    options = {}  # 可选择传入渲染选项。
+    url = await self.html_render(
+        TMPL, {"items": ["吃饭", "睡觉", "玩原神"]}, options=options
+    )  # 第二个参数是 Jinja2 的渲染数据
+    yield event.image_result(url)
+```
+
+返回的结果:
+
+![image](https://files.bot.app/docs/source/images/plugin/fcc2dcb472a91b12899f617477adc5c7.png)
+
+这只是一个简单的例子。得益于 HTML 和 DOM 渲染器的强大性，你可以进行更复杂和更美观的的设计。除此之外，Jinja2 支持循环、条件等语法以适应列表、字典等数据结构。你可以从网上了解更多关于 Jinja2 的知识。
+
+**图片渲染选项(options)**：
+
+请参考 Playwright 的 [screenshot](https://playwright.dev/python/docs/api/class-page#page-screenshot) API。
+
+- `timeout` (float, optional): 截图超时时间.
+- `type` (Literal["jpeg", "png"], optional): 截图图片类型.
+- `quality` (int, optional): 截图质量，仅适用于 JPEG 格式图片.
+- `omit_background` (bool, optional): 是否允许隐藏默认的白色背景，这样就可以截透明图了，仅适用于 PNG 格式
+- `full_page` (bool, optional): 是否截整个页面而不是仅设置的视口大小，默认为 True.
+- `clip` (dict, optional): 截图后裁切的区域。参考 Playwright screenshot API。
+- `animations`: (Literal["allow", "disabled"], optional): 是否允许播放 CSS 动画.
+- `caret`: (Literal["hide", "initial"], optional): 当设置为 hide 时，截图时将隐藏文本插入符号，默认为 hide.
+- `scale`: (Literal["css", "device"], optional): 页面缩放设置. 当设置为 css 时，则将设备分辨率与 CSS 中的像素一一对应，在高分屏上会使得截图变小. 当设置为 device 时，则根据设备的屏幕缩放设置或当前 Playwright 的 Page/Context 中的 device_scale_factor 参数来缩放.
+- `mask` (List["Locator"]], optional): 指定截图时的遮罩的 Locator。元素将被一颜色为 #FF00FF 的框覆盖.
 
 ### 会话控制
 
@@ -1537,103 +1592,103 @@ class Conversation:
 
 ##### `new_conversation`
 
-- **Usage**
+- **Usage**  
   在当前会话中新建一条对话，并自动切换为该对话。
-- **Arguments**
-  - `unified_msg_origin: str` – 形如 `platform_name:message_type:session_id`
-  - `platform_id: str | None` – 平台标识，默认从 `unified_msg_origin` 解析
-  - `content: list[dict] | None` – 初始历史消息
-  - `title: str | None` – 对话标题
+- **Arguments**  
+  - `unified_msg_origin: str` – 形如 `platform_name:message_type:session_id`  
+  - `platform_id: str | None` – 平台标识，默认从 `unified_msg_origin` 解析  
+  - `content: list[dict] | None` – 初始历史消息  
+  - `title: str | None` – 对话标题  
   - `persona_id: str | None` – 绑定的 persona ID
-- **Returns**
+- **Returns**  
   `str` – 新生成的 UUID 对话 ID
 
 ##### `switch_conversation`
 
-- **Usage**
+- **Usage**  
   将会话切换到指定的对话。
-- **Arguments**
-  - `unified_msg_origin: str`
+- **Arguments**  
+  - `unified_msg_origin: str`  
   - `conversation_id: str`
-- **Returns**
+- **Returns**  
   `None`
 
 ##### `delete_conversation`
 
-- **Usage**
+- **Usage**  
   删除会话中的某条对话；若 `conversation_id` 为 `None`，则删除当前对话。
-- **Arguments**
-  - `unified_msg_origin: str`
+- **Arguments**  
+  - `unified_msg_origin: str`  
   - `conversation_id: str | None`
-- **Returns**
+- **Returns**  
   `None`
 
 ##### `get_curr_conversation_id`
 
-- **Usage**
+- **Usage**  
   获取当前会话正在使用的对话 ID。
-- **Arguments**
+- **Arguments**  
   - `unified_msg_origin: str`
-- **Returns**
+- **Returns**  
   `str | None` – 当前对话 ID，不存在时返回 `None`
 
 ##### `get_conversation`
 
-- **Usage**
+- **Usage**  
   获取指定对话的完整对象；若不存在且 `create_if_not_exists=True` 则自动创建。
-- **Arguments**
-  - `unified_msg_origin: str`
-  - `conversation_id: str`
+- **Arguments**  
+  - `unified_msg_origin: str`  
+  - `conversation_id: str`  
   - `create_if_not_exists: bool = False`
-- **Returns**
+- **Returns**  
   `Conversation | None`
 
 ##### `get_conversations`
 
-- **Usage**
+- **Usage**  
   拉取用户或平台下的全部对话列表。
-- **Arguments**
-  - `unified_msg_origin: str | None` – 为 `None` 时不过滤用户
+- **Arguments**  
+  - `unified_msg_origin: str | None` – 为 `None` 时不过滤用户  
   - `platform_id: str | None`
-- **Returns**
+- **Returns**  
   `List[Conversation]`
 
 ##### `get_filtered_conversations`
 
-- **Usage**
+- **Usage**  
   分页 + 关键词搜索对话。
-- **Arguments**
-  - `page: int = 1`
-  - `page_size: int = 20`
-  - `platform_ids: list[str] | None`
-  - `search_query: str = ""`
+- **Arguments**  
+  - `page: int = 1`  
+  - `page_size: int = 20`  
+  - `platform_ids: list[str] | None`  
+  - `search_query: str = ""`  
   - `**kwargs` – 透传其他过滤条件
-- **Returns**
+- **Returns**  
   `tuple[list[Conversation], int]` – 对话列表与总数
 
 ##### `update_conversation`
 
-- **Usage**
+- **Usage**  
   更新对话的标题、历史记录或 persona_id。
-- **Arguments**
-  - `unified_msg_origin: str`
-  - `conversation_id: str | None` – 为 `None` 时使用当前对话
-  - `history: list[dict] | None`
-  - `title: str | None`
+- **Arguments**  
+  - `unified_msg_origin: str`  
+  - `conversation_id: str | None` – 为 `None` 时使用当前对话  
+  - `history: list[dict] | None`  
+  - `title: str | None`  
   - `persona_id: str | None`
-- **Returns**
+- **Returns**  
   `None`
 
 ##### `get_human_readable_context`
 
-- **Usage**
+- **Usage**  
   生成分页后的人类可读对话上下文，方便展示或调试。
-- **Arguments**
-  - `unified_msg_origin: str`
-  - `conversation_id: str`
-  - `page: int = 1`
+- **Arguments**  
+  - `unified_msg_origin: str`  
+  - `conversation_id: str`  
+  - `page: int = 1`  
   - `page_size: int = 10`
-- **Returns**
+- **Returns**  
   `tuple[list[str], int]` – 当前页文本列表与总页数
 
 ```py
@@ -1644,7 +1699,7 @@ context = json.loads(conversation.history)
 
 #### 人格设定管理器 PersonaManager
 
-`PersonaManager` 负责统一加载、缓存并提供所有人格（Persona）的增删改查接口，同时兼容 LKMBot 4.x 之前的旧版人格格式（v3）。
+`PersonaManager` 负责统一加载、缓存并提供所有人格（Persona）的增删改查接口，同时兼容 LKMBot 4.x 之前的旧版人格格式（v3）。  
 初始化时会自动从数据库读取全部人格，并生成一份 v3 兼容数据，供旧代码无缝使用。
 
 ```py
@@ -1664,56 +1719,56 @@ persona_mgr = self.context.persona_manager
 
 ##### `get_all_personas`
 
-- **Usage**
+- **Usage**  
   一次性获取数据库中所有人格。
-- **Returns**
+- **Returns**  
   `list[Persona]` – 人格列表，可能为空
 
 ##### `create_persona`
 
-- **Usage**
+- **Usage**  
   新建人格并立即写入数据库，成功后自动刷新本地缓存。
-- **Arguments**
-  - `persona_id: str` – 新人格 ID（唯一）
-  - `system_prompt: str` – 系统提示词
-  - `begin_dialogs: list[str]` – 可选，开场对话（偶数条，user/assistant 交替）
+- **Arguments**  
+  - `persona_id: str` – 新人格 ID（唯一）  
+  - `system_prompt: str` – 系统提示词  
+  - `begin_dialogs: list[str]` – 可选，开场对话（偶数条，user/assistant 交替）  
   - `tools: list[str]` – 可选，允许使用的工具列表；`None`=全部工具，`[]`=禁用全部
-- **Returns**
+- **Returns**  
   `Persona` – 新建后的人格对象
-- **Raises**
+- **Raises**  
   `ValueError` – 若 `persona_id` 已存在
 
 ##### `update_persona`
 
-- **Usage**
+- **Usage**  
   更新现有人格的任意字段，并同步到数据库与缓存。
-- **Arguments**
-  - `persona_id: str` – 待更新的人格 ID
-  - `system_prompt: str` – 可选，新的系统提示词
-  - `begin_dialogs: list[str]` – 可选，新的开场对话
+- **Arguments**  
+  - `persona_id: str` – 待更新的人格 ID  
+  - `system_prompt: str` – 可选，新的系统提示词  
+  - `begin_dialogs: list[str]` – 可选，新的开场对话  
   - `tools: list[str]` – 可选，新的工具列表；语义同 `create_persona`
-- **Returns**
+- **Returns**  
   `Persona` – 更新后的人格对象
-- **Raises**
+- **Raises**  
   `ValueError` – 若 `persona_id` 不存在
 
 ##### `delete_persona`
 
-- **Usage**
+- **Usage**  
   删除指定人格，同时清理数据库与缓存。
-- **Arguments**
+- **Arguments**  
   - `persona_id: str` – 待删除的人格 ID
-- **Raises**
+- **Raises**  
   `ValueError` – 若 `persona_id` 不存在
 
 ##### `get_default_persona_v3`
 
-- **Usage**
-  根据当前会话配置，获取应使用的默认人格（v3 格式）。
+- **Usage**  
+  根据当前会话配置，获取应使用的默认人格（v3 格式）。  
   若配置未指定或指定的人格不存在，则回退到 `DEFAULT_PERSONALITY`。
-- **Arguments**
+- **Arguments**  
   - `umo: str | MessageSession | None` – 会话标识，用于读取用户级配置
-- **Returns**
+- **Returns**  
   `Personality` – v3 格式的默认人格对象
 
 ::: details Persona / Personality 类型定义
@@ -1796,7 +1851,7 @@ from bot.api.event import filter, BotMessageEvent
 
 @filter.command("test")
 async def test_(self, event: BotMessageEvent):
-    from bot.core.platform import AiocqhttpAdapter  # 其他平台同理
+    from bot.api.platform import AiocqhttpAdapter  # 其他平台同理
 
     platform = self.context.get_platform(filter.PlatformAdapterType.AIOCQHTTP)
     assert isinstance(platform, AiocqhttpAdapter)
@@ -1854,7 +1909,7 @@ class TaskPlugin(Star):
 #### 获取加载的所有平台
 
 ```py
-from bot.core.platform import Platform
+from bot.api.platform import Platform
 
 platforms = self.context.platform_manager.get_insts()  # List[Platform]
 ```

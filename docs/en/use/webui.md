@@ -11,6 +11,7 @@ These paths use the current default sidebar with a fixed menu order. Extension i
 | Welcome / Welcome page | Overview (the `/welcome` URL remains available) |
 | Providers → Add Provider → Agent Runner | Config → Select a profile → AI → `…` beside the AI heading → Change execution mode |
 | Providers → Decision (after Chat Completion) | Providers → Decision (balance-scale icon, between Text to Speech and Embedding) |
+| Providers → Model configuration → Custom request body parameters → Modify | Providers → Model configuration → Advanced Settings (Reasoning Effort appears in the main model dialog) |
 | Data / Dashboard | Data & Logs → Statistics |
 | Conversation Management / Conversations | Data & Logs → Conversations |
 | Logs / Console | Data & Logs → Logs |
@@ -49,7 +50,7 @@ After starting LKMBot, you can access the admin panel by visiting `http://localh
 
 ## Login
 
-For first-time login, LKMBot generates a random initial password and prints it in startup logs. Please read the startup log line containing the WebUI credential and use that password to log in (username is usually `astrbot`).
+For first-time login, LKMBot generates a random initial password and prints it in startup logs. Please read the startup log line containing the WebUI credential and use that password to log in (username is usually `bot`). Change the password immediately after logging in.
 
 ## Two-Factor Authentication
 
@@ -90,7 +91,8 @@ ChatUI supports these common workflows:
 
 - The sidebar initially loads the 30 most recent conversations. Scroll near the bottom to automatically load older conversations, with a progress bar while loading. Automatic requests pause after a failure; select **Retry** to continue.
   If the list does not fill the sidebar, more pages load automatically. Opening an older conversation by URL keeps its title and selected sidebar entry visible before its page loads.
-- Create, rename, and delete conversations, and switch previous conversations from the sidebar.
+- On desktop, drag the sidebar's right edge to resize it (200–480 px); double-click the edge to restore the default width. The width is saved in the current browser and cannot be changed while the sidebar is collapsed to the rail.
+- Create, rename, and delete conversations, and switch previous conversations from the sidebar; you can also rename the current conversation in place by double-clicking its title in the middle of the header (or focusing the title and pressing Enter or F2).
 - Select the config profile, model provider, and model on the chat page; if Provider session separation is enabled, you can also choose a model for the current session only.
 - Send text, images, files, and voice input; uploaded attachments show previews and use file signature checks to help identify file types.
 - View model thinking, tool-call status, knowledge-base or web-search references, and per-message token and latency statistics.
@@ -146,11 +148,11 @@ Global settings are under `System Settings` at the bottom of the sidebar:
 
 The page title and section navigation stay fixed while only the settings pane on the right scrolls.
 
-- `General`: timezone, external callback address, logs, and cache.
+- `General`: timezone, external callback address, logs, cache, and the user experience improvement program. Below `Cache`, find `User Experience Improvement Program` and turn on `Disable User Experience Improvement Program` to stop uploading usage statistics.
 - `Appearance`: theme colors.
-- `Network`: HTTP proxy, Python package sources, and GitHub proxy. For the address to use when LKMBot runs in Docker, see [Deploy with Docker](/en/deploy/bot/docker.md).
+- `Network`: HTTP proxy, Python package sources, and GitHub proxy. For the address to use when LKMBot runs in Docker, see [Deploy with Docker](../deploy/bot/docker.md).
 - `Security`: WebUI HTTPS, login rate limits, and TOTP.
-- `Maintenance`: backup, restore, diagnostic export, and restart.
+- `Maintenance`: backup, restore, diagnostic export, restart, and Reopen setup.
 - `OpenAPI`: developer access keys.
 
 System configuration changes save automatically. Check for a successful save message and restart LKMBot if the page indicates that a restart is required.
@@ -167,7 +169,7 @@ On either plugin list, you can also click `Install Plugin` (+) in the bottom rig
 
 ### Handling Plugin Load Failures
 
-If a plugin fails to load, the admin panel will display the error message and provide a **"Reload"** button in the failed plugins list. This allows you to quickly reload the plugin after fixing the environment (e.g., installing missing dependencies) or modifying the code, without having to restart the entire application.
+The **Failed to Load Plugins** panel at the top of `Installed` lists errors and offers **Reload** and **Delete**. When a new version is available, its row also offers **Update**. The plugin card’s **…** menu also lets you update or reinstall it.
 
 ## Data & Logs {#data}
 
@@ -197,7 +199,7 @@ Click `Export diagnostics` and confirm the content and privacy notice to downloa
 
 The export dialog offers `Last hour`, `Last 12 hours`, `Last day`, `Last 3 days` and `Custom`, with `Last day` selected by default. Preset ranges are calculated when you click download. Select `Custom` to enter start and end times using your browser’s local time. Only disk logs, cached logs and traces within that range are exported. Timestamp-free continuation lines follow the preceding disk-log record; standalone content without a recognized timestamp is excluded. Disk timestamps without an explicit offset use the server’s local time. Traces are selected by start time and retain their complete details, with the existing limit of the latest 50 matching traces and 16 MiB. Configuration, plugin status and environment details remain current snapshots. The selected range is recorded in `manifest.json`.
 
-In the diagnostic bundle, cached logs are stored in `logs/astrbot.in-memory.log`, cached traces in `traces/history.in-memory.jsonl`, and persisted trace history in `traces/history.jsonl`. The `webui_version` field in `environment.json` records the version declared by the WebUI assets being served, or `null` when unavailable.
+In the diagnostic bundle, cached logs are stored in `logs/bot.in-memory.log`, cached traces in `traces/history.in-memory.jsonl`, and persisted trace history in `traces/history.jsonl`. The `webui_version` field in `environment.json` records the version declared by the WebUI assets being served, or `null` when unavailable.
 
 Use `Filters` beside the search box to filter by level, source, plugin, or bot platform, or exclude user-chat logs. Filters work with text search. The plugin list includes plugins named in the current logs, including loading failures; entries show display names and plugin IDs.
 
@@ -209,6 +211,8 @@ The Agent execution heading shows chips for recorded model and persona IDs, plus
 
 Below the detail title, UMO and sender appear on separate icon-and-value rows. UMO aliases retain their hover tooltip showing the full identifier.
 
+When recorded, the configuration profile selected for the message appears below the sender. The trace keeps the name as it was at dispatch time.
+
 Trace text and tooltips use the system UI font rather than Outfit. Running status is blue; completed and error statuses remain green and red.
 
 List and detail timestamps include month and day using `MM-DD HH:mm:ss.SSS` in the browser's local time zone; timeline timestamp tooltips use the same format.
@@ -217,7 +221,7 @@ Traces containing Agent calls add a borderless Tokens statistics card. Its total
 
 The Type column precedes UMO. Blue Agent indicates an Agent call; green Command indicates a command-handler call. Neutral Group chat / Private chat chips appear independently alongside them. Ordinary listeners and event hooks do not count as commands. Message type comes from the summary, falling back to UMO for older records; unknown types have no chat chip. Legacy command flags are derived for the current page without opening each trace's details.
 
-New spans identify calls with `astrbot.kind` and describe execution through timestamps and status. They no longer store `astrbot.action`, `astrbot.end_action`, or `astrbot.duration_ms`; duration is calculated from nanosecond timestamps and `astrbot.handler_type` remains. Existing trace history stays readable without rewriting stored records.
+New spans identify calls with `bot.kind` and describe execution through timestamps and status. They no longer store `bot.action`, `bot.end_action`, or `bot.duration_ms`; duration is calculated from nanosecond timestamps and `bot.handler_type` remains. Existing trace history stays readable without rewriting stored records.
 
 Long titles show two lines and received/sent message previews show four lines by default. Overflowing text offers Show full text / Collapse. This only folds the display; recorded content is not truncated.
 
@@ -262,6 +266,8 @@ You can enable/disable and rename each command.
 
 ## Updating the Admin Panel
 
+To upgrade the LKMBot backend, follow the steps for your installation method in [Update LKMBot](../deploy/update.md).
+
 When LKMBot starts, it automatically checks if the admin panel needs updating. If it does, the first log entry (in yellow) will prompt you.
 
 In the browser WebUI, open `⋮ → Update LKMBot` in the upper-right corner, expand `Advanced settings`, and click `Download and Update` under `Update Dashboard to Latest Version Only`. The page refreshes automatically after a successful update. In the desktop app, the update entry opens the desktop application updater.
@@ -279,7 +285,7 @@ Modify the `port` in the `dashboard` configuration in the data/cmd_config.json f
 Modify the `password` in the `dashboard` configuration in the data/cmd_config.json file and delete the entire password key-value pair.
 
 > [!TIP]
-> For more details, see [FAQ - Forgot Dashboard Password](/en/faq.md#forgot-dashboard-password).
+> For more details, see [FAQ - Forgot Dashboard Password](../faq.md#forgot-dashboard-password).
 
 ## ChatUI workbench
 

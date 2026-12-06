@@ -1,6 +1,6 @@
 import json
-import sys
 import typing as T
+from typing import override
 
 import bot.core.message.components as Comp
 from bot import logger
@@ -17,11 +17,6 @@ from ...response import AgentResponseData
 from ...run_context import ContextWrapper, TContext
 from ..base import AgentResponse, AgentState, BaseAgentRunner
 from .coze_api_client import CozeAPIClient
-
-if sys.version_info >= (3, 12):
-    from typing import override
-else:
-    from typing_extensions import override
 
 
 class CozeAgentRunner(BaseAgentRunner[TContext]):

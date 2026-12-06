@@ -8,7 +8,7 @@ Download `LKMBot-vxxxxx-dashboard.zip` from the [release](https://github.com/Ast
 
 ### First Login Account and Random Password
 
-On first startup, the WebUI account is `lkmbot` by default, and the default password is randomly generated (it is not a fixed hardcoded value). Check the startup logs and log in with the random initial password shown there:
+On first startup, the WebUI account is `bot` by default, and the default password is randomly generated (it is not a fixed hardcoded value). Check the startup logs and log in with the random initial password shown there:
 
 ```text
 [00:27:40.590] [Core] [INFO] [dashboard.server:523]:
@@ -16,7 +16,7 @@ On first startup, the WebUI account is `lkmbot` by default, and the default pass
   LKMBot v4.24.3 WebUI is ready
 
    ➜  Local: http://localhost:6185
-   ➜  Initial username: lkmbot
+   ➜  Initial username: bot
    ➜  Initial password: UiYVpZxnW8k22IWqf0ru5pOy
    ➜  Change it after logging in
  ✨✨✨
@@ -61,7 +61,7 @@ For deployments without an available CLI (such as source or panel-based deployme
 ```json
   "dashboard": {
     "enable": true,
-    "username": "lkmbot",
+    "username": "bot",
     "password": "81e0c3dxxxxxxxxxxx78862e78",
     "pbkdf2_password": "pbkdf2_sha256$600000$1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "password_storage_upgraded": true,
@@ -97,7 +97,7 @@ The segment should look like:
   },
 ```
 
-After restart, LKMBot will automatically generate a random password with the fixed username `lkmbot`; check the startup logs.
+After restart, LKMBot will automatically generate a random password with the fixed username `bot`; check the startup logs.
 
 ### Correct Password Cannot Log In After Upgrading LKMBot
 
@@ -122,7 +122,7 @@ After restart, LKMBot will reload or download WebUI files that match the current
 
 > [!TIP]
 > For security reasons, when runtime environment is set to `local`, LKMBot only allows LKMBot administrators to use computer capabilities by default.
-> You can select `sandbox` for the runtime environment, which allows all users to use computer capabilities (in an isolated sandbox). For more details, see [LKMBot Sandbox Environment](/en/use/bot-agent-sandbox.md)
+> You can select `sandbox` for the runtime environment, which allows all users to use computer capabilities (in an isolated sandbox). For more details, see [LKMBot Sandbox Environment](./use/bot-agent-sandbox.md)
 
 ### Bot Cannot Chat in Group Conversations
 
@@ -157,7 +157,7 @@ This is because the provider's API returned empty text. Try the following steps:
 
 ### Error `No module named 'xxx'` After Installing Plugin
 
-![image](https://files.astrbot.app/docs/source/images/faq/image.png)
+![image](https://files.bot.app/docs/source/images/faq/image.png)
 
 This is because the plugin's dependencies were not installed properly. Normally, LKMBot automatically installs plugin dependencies after installing the plugin, but installation may fail in the following situations:
 

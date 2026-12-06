@@ -32,7 +32,7 @@ def test_sanitize_strips_directories_and_unsafe_chars(tmp_path) -> None:
     store = _store(tmp_path)
     assert store.sanitize("../../etc/passwd") == "passwd"
     assert store.sanitize("我的 报告/最终.md") == "最终.md"
-    assert store.sanitize("a b\"c.md") == "a_b_c.md"
+    assert store.sanitize('a b"c.md') == "a_b_c.md"
     with pytest.raises(FileStoreError):
         store.sanitize("   ")
     with pytest.raises(FileStoreError):

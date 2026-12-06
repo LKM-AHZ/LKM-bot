@@ -23,6 +23,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gnupg \
     git \
     ripgrep \
+    tini \
+    && curl -fsSL https://deb.nodesource.com/setup_lts.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 # 注：gcc/build-essential/python3-dev/libffi-dev/libssl-dev 与 git 是刻意留给**运行期**的——
@@ -66,4 +69,5 @@ EXPOSE 6185
 
 COPY --from=dashboard /bot/dashboard/dist /LKMBot/bot/dashboard/dist
 
+ENTRYPOINT ["/usr/bin/tini", "-s", "--"]
 CMD ["python", "main.py"]

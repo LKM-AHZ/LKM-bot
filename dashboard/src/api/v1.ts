@@ -164,6 +164,7 @@ export interface ProviderListParams {
 export interface ToolListParams {
   origin?: 'plugin' | 'mcp';
   enabled?: boolean;
+  include_saved?: boolean;
 }
 
 export interface SkillListParams extends Record<string, unknown> {
@@ -1048,19 +1049,24 @@ export const toolApi = {
   list(params?: ToolListParams) {
     return typed<any[]>(openApiV1.listTools({ query: generatedQuery(params) }));
   },
-  setEnabled(toolId: string, enabled: boolean) {
+  deleteSavedSettings(toolName: string, resourceKey?: string) {
+    return typed<OpenConfig>(
+      openApiV1.deleteSavedToolSettings({ query: { tool_name: toolName, resource_key: resourceKey } }),
+    );
+  },
+  setEnabled(toolId: string, enabled: boolean, resourceKey?: string) {
     return typed<OpenConfig>(
       openApiV1.setToolEnabled({
         path: { tool_id: toolId },
-        body: { enabled },
+        body: { enabled, resource_key: resourceKey },
       }),
     );
   },
-  setPermission(toolId: string, permission: 'admin' | 'member') {
+  setPermission(toolId: string, permission: 'admin' | 'member', resourceKey?: string) {
     return typed<OpenConfig>(
       openApiV1.setToolPermission({
         path: { tool_id: toolId },
-        body: { permission },
+        body: { permission, resource_key: resourceKey },
       }),
     );
   },
@@ -1073,7 +1079,7 @@ export const mcpApi = {
   create(config: McpServerConfig) {
     return typed<OpenConfig>(openApiV1.createMcpServer({ body: config }));
   },
-  update(serverName: string, config: McpServerConfig) {
+  update(serverName: string, config: DynamicConfig) {
     return typed<OpenConfig>(
       openApiV1.updateMcpServerByName({
         body: { server_name: serverName, config },
@@ -1132,9 +1138,6 @@ export const pluginApi = {
     return typed<OpenConfig>(
       openApiV1.getPluginById({ query: { plugin_id: pluginId } }),
     );
-  },
-  failed() {
-    return typed<Record<string, OpenConfig>>(openApiV1.listFailedPlugins());
   },
   reloadFailed(pluginId: string) {
     return typed<OpenConfig>(
@@ -1439,10 +1442,10 @@ export const skillApi = {
       openApiV1.uploadSkillsBatch({ body: { files } }),
     );
   },
-  setEnabled(skillName: string, enabled: boolean) {
+  setEnabled(skillName: string, enabled: boolean, resourceKey?: string) {
     return typed<OpenConfig>(
       openApiV1.updateSkillByName({
-        body: { skill_name: skillName, enabled },
+        body: { skill_name: skillName, enabled, resource_key: resourceKey },
       }),
     );
   },
@@ -1457,24 +1460,24 @@ export const skillApi = {
       responseType: 'blob',
     });
   },
-  listFiles(skillName: string, path = '') {
+  listFiles(skillName: string, path = '', resourceKey?: string) {
     return typed<any>(
       openApiV1.listSkillFilesByName({
-        query: { skill_name: skillName, ...(path ? { path } : {}) },
+        query: { skill_name: skillName, path, resource_key: resourceKey },
       }),
     );
   },
-  getFile(skillName: string, path: string) {
+  getFile(skillName: string, path: string, resourceKey?: string) {
     return typed<any>(
       openApiV1.getSkillFileByName({
-        query: { skill_name: skillName, path },
+        query: { skill_name: skillName, path, resource_key: resourceKey },
       }),
     );
   },
-  updateFile(skillName: string, path: string, content: string) {
+  updateFile(skillName: string, path: string, content: string, resourceKey?: string) {
     return typed<OpenConfig>(
       openApiV1.updateSkillFileByName({
-        body: { skill_name: skillName, path, content },
+        body: { skill_name: skillName, path, content, resource_key: resourceKey },
       }),
     );
   },

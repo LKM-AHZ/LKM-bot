@@ -63,8 +63,9 @@ class ProviderOpenAIResponses(ProviderOpenAIOfficial):
     ) -> list[dict]:
         """Convert LKMBot's OpenAI chat history to Responses input items.
 
-        The conversion preserves function call IDs and serialized reasoning output
-        items so the complete history can be replayed without server-side state.
+        The conversion sanitizes legacy tool-call history and preserves valid
+        function call IDs and serialized reasoning output items so the complete
+        history can be replayed without server-side state.
 
         Args:
             messages: LKMBot context in OpenAI Chat Completions format.
@@ -72,6 +73,10 @@ class ProviderOpenAIResponses(ProviderOpenAIOfficial):
         Returns:
             A list of Responses API input items.
         """
+        sanitized_payload: dict[str, Any] = {"messages": copy.deepcopy(messages)}
+        self._sanitize_assistant_messages(sanitized_payload)
+        messages = sanitized_payload["messages"]
+
         response_input: list[dict] = []
         host = (self.client.base_url.host or "").rstrip(".").lower()
         is_deepseek = (
@@ -334,9 +339,6 @@ class ProviderOpenAIResponses(ProviderOpenAIOfficial):
             if key not in self.default_params:
                 extra_body[key] = payloads.pop(key)
 
-        max_tokens = extra_body.pop("max_tokens", None)
-        if max_tokens is not None and "max_output_tokens" not in extra_body:
-            extra_body["max_output_tokens"] = max_tokens
         reasoning_effort = extra_body.pop("reasoning_effort", None)
         if reasoning_effort is not None and "reasoning" not in extra_body:
             extra_body["reasoning"] = {"effort": reasoning_effort}
@@ -412,9 +414,6 @@ class ProviderOpenAIResponses(ProviderOpenAIOfficial):
             if key not in self.default_params:
                 extra_body[key] = payloads.pop(key)
 
-        max_tokens = extra_body.pop("max_tokens", None)
-        if max_tokens is not None and "max_output_tokens" not in extra_body:
-            extra_body["max_output_tokens"] = max_tokens
         reasoning_effort = extra_body.pop("reasoning_effort", None)
         if reasoning_effort is not None and "reasoning" not in extra_body:
             extra_body["reasoning"] = {"effort": reasoning_effort}

@@ -67,6 +67,16 @@ class EventBus:
             conf_info = self.bot_config_mgr.get_conf_info(original_umo)
             conf_id = conf_info["id"]
             scheduler = self.pipeline_scheduler_mapping.get(conf_id)
+            if scheduler:
+                self._apply_session_isolation(event, scheduler.ctx.bot_config)
+            if event.unified_msg_origin != original_umo:
+                # Isolation changes the routing key. Match the scheduler to the
+                # same final UMO used by providers and other configuration readers.
+                conf_info = self.bot_config_mgr.get_conf_info(event.unified_msg_origin)
+                conf_id = conf_info["id"]
+                scheduler = self.pipeline_scheduler_mapping.get(conf_id)
+            conf_name = conf_info.get("name") or conf_id
+            event.trace.record("config_routed", config_name=conf_name)
             if not scheduler:
                 logger.error(
                     f"PipelineScheduler not found for id: {conf_id}, event ignored."
@@ -75,24 +85,6 @@ class EventBus:
                     "pipeline_end", status="error", error=_MISSING_SCHEDULER_TRACE_ERROR
                 )
                 continue
-            self._apply_session_isolation(event, scheduler.ctx.bot_config)
-            if event.unified_msg_origin != original_umo:
-                # Isolation changes the routing key. Match the scheduler to the
-                # same final UMO used by providers and other configuration readers.
-                conf_info = self.bot_config_mgr.get_conf_info(event.unified_msg_origin)
-                conf_id = conf_info["id"]
-                scheduler = self.pipeline_scheduler_mapping.get(conf_id)
-                if not scheduler:
-                    logger.error(
-                        f"PipelineScheduler not found for id: {conf_id}, event ignored."
-                    )
-                    event.trace.record(
-                        "pipeline_end",
-                        status="error",
-                        error=_MISSING_SCHEDULER_TRACE_ERROR,
-                    )
-                    continue
-            conf_name = conf_info.get("name") or conf_id
             with event.trace.context():
                 self._print_event(event, conf_name)
             task = asyncio.create_task(scheduler.execute(event))

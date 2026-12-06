@@ -1,6 +1,6 @@
 """Regression coverage for the existing SQLite datetime representation."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -28,7 +28,7 @@ from bot.core.knowledge_base.models import BaseKBModel, KnowledgeBase
     [
         None,
         datetime(2024, 1, 2, 3, 4, 5, 123456),
-        datetime(2024, 1, 2, 3, 4, 5, 123456, tzinfo=timezone.utc),
+        datetime(2024, 1, 2, 3, 4, 5, 123456, tzinfo=UTC),
         datetime(2024, 1, 2, 3, 4, 5, 123456, tzinfo=timezone(timedelta(hours=8))),
     ],
     ids=["null", "naive", "utc", "non-utc"],
@@ -113,7 +113,7 @@ async def test_delete_platform_message_offset_compares_in_utc(
         tmp_path: Temporary directory for the database file.
         monkeypatch: Fixture used to simulate a host in a non-UTC timezone.
     """
-    now_utc = datetime.now(timezone.utc)
+    now_utc = datetime.now(UTC)
     inside_window = (now_utc - timedelta(hours=20)).replace(tzinfo=None)
     outside_window = (now_utc - timedelta(hours=30)).replace(tzinfo=None)
 

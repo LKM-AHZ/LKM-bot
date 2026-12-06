@@ -5,11 +5,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from bot.api.message_components import Json, Plain
-from bot.core.provider.entities import LLMResponse
 from bot.builtin_stars.bot.group_chat_context import GroupChatContext
 from bot.builtin_stars.bot.main import Main
 from bot.core.message.message_event_result import MessageChain
 from bot.core.platform.message_type import MessageType
+from bot.core.provider.entities import LLMResponse
 
 
 def make_main_with_conversation_manager(conv_mgr):

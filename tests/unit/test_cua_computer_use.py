@@ -8,7 +8,6 @@ import mcp
 import pytest
 
 from bot.core.bot_agent_runtime.computer.booters.cua import CuaShellComponent
-from bot.core.bot_agent_runtime.tool_executor import FunctionToolExecutor
 from bot.core.config.default import CONFIG_METADATA_3
 
 

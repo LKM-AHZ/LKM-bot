@@ -8,6 +8,7 @@ statistics page. Nothing here performs network I/O — the bot must not phone ho
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from bot.core import db_helper, logger
@@ -15,6 +16,22 @@ from bot.core import db_helper, logger
 
 class Metric:
     """Records usage counters locally; never reports them anywhere."""
+
+    @staticmethod
+    def _is_disabled() -> bool:
+        """Check whether local usage statistics are disabled by configuration.
+
+        Returns:
+            True when the operator opted out via config or environment.
+        """
+        if os.environ.get("BOT_DISABLE_METRICS", "0") == "1":
+            return True
+        try:
+            from bot.core import bot_config
+
+            return bool(bot_config.get("disable_metrics", False))
+        except (ImportError, AttributeError, KeyError):
+            return False
 
     @staticmethod
     async def _save_platform_stats(kwargs: dict[str, Any]) -> None:

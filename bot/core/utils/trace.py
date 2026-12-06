@@ -193,6 +193,7 @@ class TraceSpan:
                         if key
                         in {
                             "bot.kind",
+                            "bot.config_name",
                             "bot.plugin",
                             "bot.handler",
                             "bot.handler_full_name",
@@ -241,7 +242,8 @@ class TraceSpan:
             self._summary["truncated"] = True
         if fields.get("status") == "error":
             self._summary["has_errors"] = True
-        if action == "event_received":
+        root_update = action in {"event_received", "config_routed"}
+        if root_update:
             self._summary["attributes"].update(
                 {key: value for key, value in attrs.items() if key != "bot.message"}
             )
@@ -250,7 +252,9 @@ class TraceSpan:
             self._started = True
             # `record` only emits once the root is recording, i.e. an SDK span.
             self._emit(span=cast(Span, self._root))
-        if action == "event_received":
+        elif action == "config_routed":
+            self._emit()
+        if root_update:
             return
 
         current = otel_trace.get_current_span()

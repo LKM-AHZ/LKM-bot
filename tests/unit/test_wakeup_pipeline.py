@@ -35,11 +35,11 @@ from bot.core.message.message_event_result import MessageChain
 from bot.core.pipeline.context import PipelineContext
 from bot.core.pipeline.scheduler import PipelineScheduler
 from bot.core.platform.agent_wakeup_event import AgentWakeupEvent
+from bot.core.platform.bot_message import BotMessage, MessageMember
 from bot.core.platform.bot_message_event import (
     BotMessageEvent,
     current_message_event,
 )
-from bot.core.platform.bot_message import BotMessage, MessageMember
 from bot.core.platform.message_type import MessageType
 from bot.core.platform.platform_metadata import PlatformMetadata
 from bot.core.provider.entities import LLMResponse
@@ -248,6 +248,8 @@ async def test_wakeup_output_policy_preserves_explicit_sends_and_history(runtime
     event = runtime.events[0]
     assert event.unified_msg_origin == umo
     assert event.role == "member"
+    assert event.get_self_id() == "bot"
+    assert event.get_sender_id() == "user_group"
     assert event.get_extra("provider_request").conversation.cid == "conversation"
     assert event.get_extra("provider_request").prompt == "Continue"
     assert runtime.requests[0][0] == history[0]

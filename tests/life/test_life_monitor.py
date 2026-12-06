@@ -233,8 +233,8 @@ async def test_postprocess_records_delivery_even_without_reply_layer(
 async def test_monitor_endpoint_returns_records(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from bot.dashboard.api import life as life_api
     import bot.life.service as life_service_module
+    from bot.dashboard.api import life as life_api
 
     monitor = _monitor()
     monitor.record_decision(
@@ -261,8 +261,8 @@ async def test_monitor_endpoint_returns_records(
 
 @pytest.mark.asyncio
 async def test_monitor_endpoint_without_service(monkeypatch: pytest.MonkeyPatch) -> None:
-    from bot.dashboard.api import life as life_api
     import bot.life.service as life_service_module
+    from bot.dashboard.api import life as life_api
 
     monkeypatch.setattr(life_service_module, "get_life_service", lambda: None)
     payload = await life_api.life_monitor(session="", limit=10, _auth=None)

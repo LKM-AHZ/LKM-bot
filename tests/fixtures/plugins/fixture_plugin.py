@@ -5,8 +5,8 @@
 """
 
 from bot.api import llm_tool
-from bot.core import star
 from bot.api.event import BotMessageEvent, MessageEventResult, filter
+from bot.core import star
 
 
 @star.register("test_plugin", "LKMBot Team", "测试插件 - 用于插件系统测试", "1.0.0")

@@ -48,7 +48,7 @@ jobs:
         with:
           host: ${{ secrets.HOST_NEKO }}
           username: ${{ secrets.USERNAME }}
-          password: ${{ secrets.PASSWORDNEKO }}
+          key: ${{ secrets.DOCS_SSH_KEY }}
           source: 'docs/.vitepress/dist/*'
           target: '/tmp/'
       - name: script
@@ -56,7 +56,7 @@ jobs:
         with:
           host: ${{ secrets.HOST_NEKO }}
           username: ${{ secrets.USERNAME }}
-          password: ${{ secrets.PASSWORDNEKO }}
+          key: ${{ secrets.DOCS_SSH_KEY }}
           script: |
             # 先清空线上目录再 mv 新文件，是「内容已丢、替换还没完成」的窗口：任一步失败站点就空了。
             # 改为同分区暂存目录 + 一次 rename 切换，旧目录在新内容就位前始终保留；

@@ -247,8 +247,8 @@ def test_summarize_precedence() -> None:
 
 @pytest.mark.asyncio
 async def test_diagnostics_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
-    from bot.dashboard.api import life as life_api
     import bot.life.service as life_service_module
+    from bot.dashboard.api import life as life_api
 
     service = SimpleNamespace(status=_async(_status()))
     monkeypatch.setattr(
@@ -268,8 +268,8 @@ async def test_diagnostics_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_diagnostics_endpoint_without_service(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from bot.dashboard.api import life as life_api
     import bot.life.service as life_service_module
+    from bot.dashboard.api import life as life_api
 
     monkeypatch.setattr(life_service_module, "get_life_service", lambda: None)
     payload = await life_api.life_diagnostics(_auth=None)

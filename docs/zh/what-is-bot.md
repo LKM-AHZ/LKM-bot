@@ -19,17 +19,12 @@ LKMBot 是一个开源的一站式 Agentic 个人和群聊助手，可在 QQ、T
 
 ## 快速开始
 
+
 - 部署 LKMBot：阅读部署指南，快速在本地机器或云服务器上部署 LKMBot。
 - 连接 IM 平台：按照说明将 LKMBot 连接到您喜欢的 IM 平台，如 Discord、Telegram、Slack 等。
-- 配置 AI 模型：LKMBot 支持各种 AI 模型。请参阅 [连接模型服务](/providers/start)
-
-## 它是如何实现的？
-
-下面的拓扑图基本简述了 LKMBot 的架构。
-
-![Architecture](https://files.astrbot.app/docs/source/images/what-is-astrbot/image.png)
+- 配置 AI 模型：LKMBot 支持各种 AI 模型。请参阅 [连接模型服务](./providers/start.md)
 
 ## 说明
 
-- LKMBot 是一个非盈利项目，由全世界热心开源贡献者维护，并受 [AGPL-v3](https://www.chinasona.org/gnu/agpl-3.0-cn.html) 开源许可证保护。如果您对 LKMBot 进行了修改并将其用于提供具有商业盈利性质的网络服务，您必须开源所做的修改。详细联系 [community@astrbot.app](mailto:community@astrbot.app)。
+- LKMBot 是一个非盈利项目，由全世界热心开源贡献者维护，并受 [AGPL-v3](https://www.chinasona.org/gnu/agpl-3.0-cn.html) 开源许可证保护。如果您对 LKMBot 进行了修改并将其用于提供具有商业盈利性质的网络服务，您必须开源所做的修改。详细联系 [community@bot.app](mailto:community@bot.app)。
 - 使用此项目前，请务必阅读本项目的最终用户许可协议（EULA）：[最终用户许可协议](https://github.com/AstrBotDevs/AstrBot/blob/master/EULA.md)。如果您不同意该协议的任何条款，请勿使用本项目。

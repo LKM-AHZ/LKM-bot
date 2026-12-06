@@ -37,7 +37,7 @@ class ProcessStage(Stage):
     async def process(  # ty: ignore[invalid-method-override]  # 基类声明为协程、子类用 yield 实现为异步生成器（同一层级两种调用形态），ty 的 LSP 检查无法表达该联合契约
         self,
         event: BotMessageEvent,
-    ) -> None | AsyncGenerator[None, None]:
+    ) -> AsyncGenerator[None, None]:
         """处理事件"""
         # Dispatch after access/safety checks and preprocessing, before plugins.
         for session_filter in (

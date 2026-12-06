@@ -3,13 +3,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from bot.core.message.components import Unknown
-from bot.core.platform import (
-    BotMessage,
-    Group,
-    MessageType,
-    PlatformMetadata,
-)
 from bot.core.message.components import (
     ActionRow,
     At,
@@ -20,7 +13,14 @@ from bot.core.message.components import (
     Json,
     Plain,
     Reply,
+    Unknown,
     Video,
+)
+from bot.core.platform import (
+    BotMessage,
+    Group,
+    MessageType,
+    PlatformMetadata,
 )
 from bot.core.platform.button_interaction import decode_button_callback
 from bot.core.platform.sources.kook.kook_event import KookEvent

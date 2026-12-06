@@ -74,10 +74,10 @@ class AgentWakeupEvent(BotMessageEvent):
 
         message = BotMessage()
         message.type = session.message_type
-        message.self_id = ""
+        message.self_id = "bot"
         message.session_id = session.session_id
         message.message_id = uuid.uuid4().hex
-        message.sender = MessageMember(user_id="bot", nickname="System")
+        message.sender = MessageMember(user_id=session.session_id, nickname="System")
         if source_event is not None:
             message.sender = copy.copy(source_event.message_obj.sender)
             message.self_id = source_event.message_obj.self_id
@@ -130,7 +130,7 @@ class AgentWakeupEvent(BotMessageEvent):
             await super().send(message)
 
     async def send_streaming(
-        self, generator: AsyncGenerator[MessageChain, None], use_fallback: bool = False
+        self, generator: AsyncGenerator[MessageChain], use_fallback: bool = False
     ) -> None:
         """Buffer streaming output and deliver it as one complete message.
 

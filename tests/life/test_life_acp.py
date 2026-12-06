@@ -306,7 +306,7 @@ async def test_stage_skips_commands_and_out_of_scope() -> None:
 
 
 def test_tool_registers_and_removes() -> None:
-    calls: list[tuple[str, str]] = []
+    calls: list[tuple[str, str]] = []  # noqa: F841
     acp = FakeAcp()
 
     class Manager:

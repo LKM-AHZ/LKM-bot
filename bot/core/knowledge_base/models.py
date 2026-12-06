@@ -1,14 +1,8 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Any, cast
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime
 from sqlmodel import Field, MetaData, SQLModel, Text, UniqueConstraint
-
-# SQLModel annotates `Field(sa_type=...)` as a type, but the value is handed to
-# `Column(...)`, which accepts an instance just as well. Keep the explicit instance
-# so timestamps stay naive DATETIME instead of SQLModel's inferred UTCDateTime.
-_NAIVE_DATETIME = cast(type[Any], DateTime(timezone=False))
 
 
 class BaseKBModel(SQLModel, table=False):
@@ -49,13 +43,13 @@ class KnowledgeBase(BaseKBModel, table=True):
     top_m_final: int | None = Field(default=5, nullable=True)
     # Keep existing database timestamps unchanged across SQLModel upgrades.
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
-        sa_type=_NAIVE_DATETIME,
+        default_factory=lambda: datetime.now(UTC),
+        sa_type=DateTime(timezone=False),
     )
     updated_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
-        sa_type=_NAIVE_DATETIME,
-        sa_column_kwargs={"onupdate": datetime.now(timezone.utc)},
+        default_factory=lambda: datetime.now(UTC),
+        sa_type=DateTime(timezone=False),
+        sa_column_kwargs={"onupdate": datetime.now(UTC)},
     )
     doc_count: int = Field(default=0, nullable=False)
     chunk_count: int = Field(default=0, nullable=False)
@@ -96,13 +90,13 @@ class KBDocument(BaseKBModel, table=True):
     chunk_count: int = Field(default=0, nullable=False)
     media_count: int = Field(default=0, nullable=False)
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
-        sa_type=_NAIVE_DATETIME,
+        default_factory=lambda: datetime.now(UTC),
+        sa_type=DateTime(timezone=False),
     )
     updated_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
-        sa_type=_NAIVE_DATETIME,
-        sa_column_kwargs={"onupdate": datetime.now(timezone.utc)},
+        default_factory=lambda: datetime.now(UTC),
+        sa_type=DateTime(timezone=False),
+        sa_column_kwargs={"onupdate": datetime.now(UTC)},
     )
 
 
@@ -134,6 +128,6 @@ class KBMedia(BaseKBModel, table=True):
     file_size: int = Field(nullable=False)
     mime_type: str = Field(max_length=100, nullable=False)
     created_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
-        sa_type=_NAIVE_DATETIME,
+        default_factory=lambda: datetime.now(UTC),
+        sa_type=DateTime(timezone=False),
     )

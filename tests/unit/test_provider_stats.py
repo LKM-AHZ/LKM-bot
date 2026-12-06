@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -138,7 +138,7 @@ async def test_usage_queue_batches_writes_and_drains_on_close(temp_db, monkeypat
     for output in range(4):
         writer.enqueue(
             ChatRequestStat(
-                created_at=datetime.now(timezone.utc),
+                created_at=datetime.now(UTC),
                 provider_id="provider",
                 provider_model="model",
                 status="completed",

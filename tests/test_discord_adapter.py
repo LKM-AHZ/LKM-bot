@@ -142,7 +142,7 @@ async def test_discord_unavailable_reply_preserves_current_message(case):
         "http_error": discord.Forbidden(
             SimpleNamespace(status=403, reason="Forbidden"), "Cannot read message"
         ),
-        "timeout": asyncio.TimeoutError("Lookup timed out"),
+        "timeout": TimeoutError("Lookup timed out"),
         "disconnect": aiohttp.ServerDisconnectedError("Connection lost"),
         "cancelled": asyncio.CancelledError(),
     }

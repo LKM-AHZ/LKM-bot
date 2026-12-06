@@ -1,6 +1,6 @@
 """Verify rejected cron edits preserve durable jobs and their live schedules."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -79,7 +79,7 @@ async def test_invalid_dashboard_edit_preserves_job_and_schedule(cron_store, exp
 async def test_invalid_one_shot_edit_preserves_original_deadline(cron_store):
     """Reject malformed one-shot timestamps before mutating the saved task."""
     db, manager = cron_store
-    deadline = datetime(2099, 1, 1, 9, tzinfo=timezone.utc)
+    deadline = datetime(2099, 1, 1, 9, tzinfo=UTC)
     job = await manager.add_active_job(
         name="One-shot reminder",
         cron_expression=None,

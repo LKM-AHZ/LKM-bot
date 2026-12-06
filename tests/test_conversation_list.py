@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -43,8 +43,8 @@ async def test_filtered_conversations_summary_skips_content_and_applies_filters(
             platform_id="qq",
             user_id="qq:GroupMessage:1",
             content=[{"role": "user", "content": "x" * 10_000}],
-            created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-            updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            updated_at=datetime(2026, 1, 1, tzinfo=UTC),
         ),
         ConversationV2(
             conversation_id="friend",
@@ -52,48 +52,48 @@ async def test_filtered_conversations_summary_skips_content_and_applies_filters(
             user_id="qq:FriendMessage:2",
             title="中文标题",
             content=[{"role": "assistant", "content": "中文正文 😀"}],
-            created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-            updated_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            updated_at=datetime(2026, 1, 2, tzinfo=UTC),
         ),
         ConversationV2(
             conversation_id="other",
             platform_id="telegram",
             user_id="telegram:FriendMessage:3",
             content=[{"role": "assistant", "content": "ordinary"}],
-            created_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
-            updated_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
+            updated_at=datetime(2025, 1, 1, tzinfo=UTC),
         ),
         ConversationV2(
             conversation_id="webchat",
             platform_id="webchat",
             user_id="webchat:FriendMessage:4",
             content=[{"role": "assistant", "content": "excluded"}],
-            created_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
-            updated_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            created_at=datetime(2024, 1, 1, tzinfo=UTC),
+            updated_at=datetime(2024, 1, 1, tzinfo=UTC),
         ),
         ConversationV2(
             conversation_id="bot",
             platform_id="qq",
             user_id="bot:FriendMessage:5",
             content=[{"role": "assistant", "content": "excluded"}],
-            created_at=datetime(2023, 1, 1, tzinfo=timezone.utc),
-            updated_at=datetime(2023, 1, 1, tzinfo=timezone.utc),
+            created_at=datetime(2023, 1, 1, tzinfo=UTC),
+            updated_at=datetime(2023, 1, 1, tzinfo=UTC),
         ),
         ConversationV2(
             conversation_id="botweb",
             platform_id="botweb",
             user_id="botweb:GroupMessage:9",
             content=[{"role": "assistant", "content": "kept"}],
-            created_at=datetime(2025, 6, 1, tzinfo=timezone.utc),
-            updated_at=datetime(2025, 6, 1, tzinfo=timezone.utc),
+            created_at=datetime(2025, 6, 1, tzinfo=UTC),
+            updated_at=datetime(2025, 6, 1, tzinfo=UTC),
         ),
         ConversationV2(
             conversation_id="bot-legacy",
             platform_id="bot",
             user_id="bot",
             content=[{"role": "assistant", "content": "excluded"}],
-            created_at=datetime(2022, 1, 1, tzinfo=timezone.utc),
-            updated_at=datetime(2022, 1, 1, tzinfo=timezone.utc),
+            created_at=datetime(2022, 1, 1, tzinfo=UTC),
+            updated_at=datetime(2022, 1, 1, tzinfo=UTC),
         ),
     ]
     await seed_conversations(db, conversations)
@@ -232,7 +232,7 @@ async def test_filtered_conversations_can_paginate_complete_session_groups(
         Returns:
             Conversation fixture.
         """
-        timestamp = datetime(2026, 1, day, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, day, tzinfo=UTC)
         return ConversationV2(
             conversation_id=cid,
             platform_id=user_id.split(":", 1)[0],
@@ -352,7 +352,7 @@ async def test_multi_platform_summary_uses_global_order_index_and_batches_usage(
                         platform_id="qq" if index % 2 else "telegram",
                         user_id=f"platform:FriendMessage:{index}",
                         content=[{"role": "user", "content": "x" * 1000}],
-                        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+                        created_at=datetime(2026, 1, 1, tzinfo=UTC),
                     )
                     for index in range(20)
                 ])
@@ -433,16 +433,16 @@ async def test_webchat_session_title_matches_search_and_keyword(tmp_path: Path):
                             f"webchat!bot!{matched_session_id}"
                         ),
                         content=[{"role": "user", "content": "hello"}],
-                        created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
-                        updated_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+                        created_at=datetime(2026, 1, 2, tzinfo=UTC),
+                        updated_at=datetime(2026, 1, 2, tzinfo=UTC),
                     ),
                     ConversationV2(
                         conversation_id="webchat-other",
                         platform_id="webchat",
                         user_id="webchat:FriendMessage:webchat!bot!other-session",
                         content=[{"role": "user", "content": "hello"}],
-                        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                        updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+                        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+                        updated_at=datetime(2026, 1, 1, tzinfo=UTC),
                     ),
                     PlatformSession(
                         session_id=matched_session_id,

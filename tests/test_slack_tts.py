@@ -6,6 +6,8 @@ import pytest
 
 from bot.api.event import BotMessageEvent, MessageChain
 from bot.api.message_components import Plain, Record
+from bot.core.message.message_event_result import MessageEventResult
+from bot.core.pipeline.respond.stage import RespondStage
 from bot.core.platform import (
     BotMessage,
     MessageMember,
@@ -13,8 +15,6 @@ from bot.core.platform import (
     Platform,
     PlatformMetadata,
 )
-from bot.core.message.message_event_result import MessageEventResult
-from bot.core.pipeline.respond.stage import RespondStage
 from bot.core.platform.bot_message_event import MessageSession
 from bot.core.platform.sources.slack.slack_adapter import SlackAdapter
 from bot.core.platform.sources.slack.slack_event import SlackMessageEvent

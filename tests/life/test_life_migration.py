@@ -13,6 +13,7 @@ import pytest
 import pytest_asyncio
 from sqlmodel import select
 
+from bot.core.db.po import PlatformMessageHistory
 from bot.core.db.sqlite import SQLiteDatabase
 from bot.life.emoji.models import LifeEmoji
 from bot.life.expression.models import LifeExpression
@@ -20,8 +21,7 @@ from bot.life.jargon.models import LifeJargon
 from bot.life.jargon.store import term_checksum
 from bot.life.memory.models import LifeMemory
 from bot.life.migration.service import MigrationService, _memory_kind
-from bot.life.migration.source import MaiBotSource, build_session_key, to_ts
-from bot.core.db.po import PlatformMessageHistory
+from bot.life.migration.source import build_session_key, to_ts
 from bot.life.person.models import LifePerson, LifePersonFact
 
 UMO = "aiocqhttp:GroupMessage:1001"
@@ -708,8 +708,8 @@ class _FakeMigration:
 
 @pytest.mark.asyncio
 async def test_migration_runs_endpoint(monkeypatch):
-    from bot.dashboard.api import life as life_api
     import bot.life.service as life_service_module
+    from bot.dashboard.api import life as life_api
 
     fake = _FakeMigration()
     service = SimpleNamespace(migration_service=lambda: fake)
@@ -723,8 +723,8 @@ async def test_migration_runs_endpoint(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_migration_preview_endpoint(monkeypatch):
-    from bot.dashboard.api import life as life_api
     import bot.life.service as life_service_module
+    from bot.dashboard.api import life as life_api
 
     fake = _FakeMigration()
     service = SimpleNamespace(migration_service=lambda: fake)
@@ -741,9 +741,9 @@ async def test_migration_preview_endpoint(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_migration_preview_rejects_bad_source(monkeypatch):
+    import bot.life.service as life_service_module
     from bot.dashboard.api import life as life_api
     from bot.dashboard.responses import ApiError
-    import bot.life.service as life_service_module
 
     fake = _FakeMigration(fail=True)
     service = SimpleNamespace(migration_service=lambda: fake)
@@ -755,8 +755,8 @@ async def test_migration_preview_rejects_bad_source(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_migration_rollback_endpoint(monkeypatch):
-    from bot.dashboard.api import life as life_api
     import bot.life.service as life_service_module
+    from bot.dashboard.api import life as life_api
 
     fake = _FakeMigration()
     service = SimpleNamespace(migration_service=lambda: fake)
@@ -770,9 +770,9 @@ async def test_migration_rollback_endpoint(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_migration_endpoints_without_service(monkeypatch):
+    import bot.life.service as life_service_module
     from bot.dashboard.api import life as life_api
     from bot.dashboard.responses import ApiError
-    import bot.life.service as life_service_module
 
     monkeypatch.setattr(life_service_module, "get_life_service", lambda: None)
 

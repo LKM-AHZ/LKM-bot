@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import httpx
@@ -20,7 +20,7 @@ async def test_dashboard_session_pages_reach_older_sessions_and_preserve_scope(
 ):
     db = SQLiteDatabase(str(tmp_path / "sessions.db"))
     await db.initialize()
-    timestamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    timestamp = datetime(2026, 1, 1, tzinfo=UTC)
     async with db.get_db() as session:
         async with session.begin():
             session.add_all(

@@ -128,9 +128,6 @@ class TestBotConfigLoad:
         )
         assert defaults == get_local_permission_defaults(system)
 
-
-
-
     def test_first_deploy_flag(self, temp_config_path, minimal_default_config):
         """Test first_deploy flag is set for new config."""
         config = BotConfig(

@@ -8,7 +8,7 @@ outline: deep
 
 LKMBot's configuration file is a JSON format file. LKMBot reads this file at startup and initializes based on the settings within. Its path is `data/cmd_config.json`.
 
-> Since LKMBot v4.0.0, we introduced the concept of [multiple configuration files](https://blog.astrbot.app/posts/what-is-changed-in-4.0.0/#%E5%A4%9A%E9%85%8D%E7%BD%AE%E6%96%87%E4%BB%B6). `data/cmd_config.json` serves as the default configuration `default`. Other configuration files you create in the WebUI are stored in the `data/config/` directory, starting with `abconf_`.
+> Since LKMBot v4.0.0, we introduced the concept of [multiple configuration files](https://blog.bot.app/posts/what-is-changed-in-4.0.0/#%E5%A4%9A%E9%85%8D%E7%BD%AE%E6%96%87%E4%BB%B6). `data/cmd_config.json` serves as the default configuration `default`. Other configuration files you create in the WebUI are stored in the `data/config/` directory, starting with `abconf_`.
 
 In the WebUI, manage bot and session behavior profiles (including text-to-image) under `Config`. Global runtime, logging, network, and WebUI security settings are under `System Settings`. Model connections and bot connections are managed under `Providers` and `Platforms`, respectively.
 
@@ -41,8 +41,8 @@ The default LKMBot configuration is as follows:
             "interval": "1.5,3.5",
             "log_base": 2.6,
             "words_count_threshold": 150,
-            "regex": ".*?[。？！~…]+|.+$",
-            "content_cleanup_rule": "",
+            "regex": "(?>“[^”]*”|\\[[^\\]]*\\]|「[^」]*」|（[^）]*）|[^。])*?。|[\\s\\S]+\\Z",
+            "content_cleanup_rule": "[。.]+(?=\\s*\\Z)",
         },
         "no_permission_reply": True,
         "empty_mention_waiting": True,
@@ -111,11 +111,15 @@ The default LKMBot configuration is as follows:
     "admins_id": ["bot"],
     "t2i": False,
     "t2i_word_threshold": 150,
+    "t2i_strategy": "remote",
+    "t2i_endpoint": "",
+    "t2i_use_file_service": False,
+    "t2i_active_template": "base",
     "http_proxy": "",
     "no_proxy": ["localhost", "127.0.0.1", "::1"],
     "dashboard": {
         "enable": True,
-        "username": "lkmbot",
+        "username": "bot",
         "password": "<your_password_md5>",
         "jwt_secret": "",
         "host": "0.0.0.0",
@@ -160,6 +164,8 @@ General settings for message platform adapters.
 #### `platform_settings.unique_session`
 
 Whether to enable **Isolate Conversation**. Defaults to `false`. On supported platforms, each group member has a separate conversation context when enabled. Unsupported platforms retain their existing context. Access to `/new` and `/reset` is controlled by [command permissions](../use/command.md), which follow conversation isolation by default.
+
+The setting also rewrites the session identifier of group messages, but **only on supported platforms** (unsupported ones are left unchanged): `session_id` becomes a platform-specific composite ID (on QQ, `sender ID_group ID`; on DingTalk, the `sender ID` alone), and `unified_msg_origin` changes along with it. Plugins that store or query data per group should use `event.get_group_id()` to get the raw group ID; see [Handling Message Events](./star/guides/listen-message-event.md).
 
 #### `platform_settings.rate_limit`
 
@@ -221,8 +227,8 @@ Segmented reply settings.
 - `interval`: Interval time for segmentation. For `random`, fill in two comma-separated numbers representing min and max intervals (seconds). For `log`, fill in one number representing the log base. Default is `"1.5,3.5"`.
 - `log_base`: Log base, only applicable when `interval_method` is `log`. Default is `2.6`.
 - `words_count_threshold`: Character limit for segmented replies. Only messages shorter than this value will be segmented; longer messages will be sent directly (unsegmented). Default is `150`.
-- `regex`: Used to split a message. By default, it splits based on punctuation like periods and question marks. `re.findall(r'<regex>', text)`. Default is `".*?[。？！~…]+|.+$"`.
-- `content_cleanup_rule`: Removes specified content from segments. Supports regex. For example, `[。？！]` will remove all periods, question marks, and exclamation points. `re.sub(r'<regex>', '', text)`.
+- `regex`: Regular expression for splitting replies. The default splits on Chinese full stops outside paired quotation marks and brackets and preserves punctuation inside the pairs.
+- `content_cleanup_rule`: Regular expression for cleaning up each segment. The default removes trailing Chinese and ASCII full stops to match common Chinese group chat style. For example, `我到了。你慢慢来。` becomes two messages, `我到了` and `你慢慢来`.
 
 #### `platform_settings.no_permission_reply`
 
@@ -486,9 +492,24 @@ Whether to enable Text-to-Image (T2I) functionality. Default is `false`. When en
 
 Character threshold for T2I. Default is `150`. When a message exceeds this count, the bot renders it as an image.
 
+### `t2i_strategy`
+
+Rendering strategy for T2I. Options are `local` and `remote`. Default is `remote`.
+
+- `local`: Uses LKMBot's local T2I service for rendering. Lower quality but doesn't depend on external services.
+- `remote`: Uses a remote T2I service for rendering. Uses the official LKMBot service by default, which offers better quality.
+
+### `t2i_endpoint`
+
+LKMBot API address. Used for rendering Markdown images. Effective when `t2i_strategy` is `remote`. Default is empty, meaning the official LKMBot service is used.
+
+### `t2i_use_file_service`
+
+Whether to enable the file service. Default is `false`. When enabled, the bot provides the rendered image as an external HTTP link to the message platform. This depends on the `callback_api_base` configuration.
+
 ### `http_proxy`
 
-HTTP proxy. E.g., `http://localhost:7890`. When LKMBot runs in Docker, use an address reachable from the LKMBot container. See [Deploy with Docker](/en/deploy/bot/docker.md).
+HTTP proxy. E.g., `http://localhost:7890`. When LKMBot runs in Docker, use an address reachable from the LKMBot container. See [Deploy with Docker](../deploy/bot/docker.md).
 
 ### `no_proxy`
 

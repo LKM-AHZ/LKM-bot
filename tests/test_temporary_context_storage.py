@@ -116,7 +116,7 @@ async def test_legacy_double_records_remain_readable_and_retryable(database):
                 ),
             ]
         )
-        metadata = await session.get(ConversationV3, conv.id)
+        metadata = await session.get(ConversationV3, conv.id)  # noqa: F841
         await session.commit()
     snapshot = await store.read(conv.conversation_id)
     assert snapshot.messages == [visible]

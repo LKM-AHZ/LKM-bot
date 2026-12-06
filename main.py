@@ -5,6 +5,10 @@ import os
 import sys
 from pathlib import Path
 
+# This entry point must report the minimum before importing application code.
+if sys.version_info < (3, 12):  # noqa: UP036
+    raise SystemExit("Please run this project with Python 3.12 or later.")
+
 DASHBOARD_RESET_PASSWORD_ENV = "BOT_RESET_DASHBOARD_PASSWORD"
 
 
@@ -54,12 +58,6 @@ logo_tmpl = r"""理科迷爱好者社区官方bot"""
 
 
 def check_env() -> None:
-    if not (sys.version_info.major == 3 and sys.version_info.minor >= 10):
-        logger.error("Please run this project with Python 3.10 or later.")
-        # 用 sys.exit 而不是 site 模块注入的 exit()：后者在 `python -S`/嵌入式解释器里不存在，
-        # 会把「干净退出」变成 NameError；顺带以非零码退出，调用方能感知失败。
-        sys.exit(1)
-
     bot_root = get_bot_root()
     if bot_root not in sys.path:
         sys.path.insert(0, bot_root)

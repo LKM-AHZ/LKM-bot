@@ -123,7 +123,7 @@ class ResultDecorateStage(Stage):
     async def process(  # ty: ignore[invalid-method-override]  # 基类声明为协程、子类用 yield 实现为异步生成器（同一层级两种调用形态），ty 的 LSP 检查无法表达该联合契约
         self,
         event: BotMessageEvent,
-    ) -> None | AsyncGenerator[None, None]:
+    ) -> AsyncGenerator[None, None]:
         result = event.get_result()
         if result is None or not result.chain:
             return
@@ -298,7 +298,10 @@ class ResultDecorateStage(Stage):
             ):
                 # inject reasoning content to chain
                 reasoning_content = str(event.get_extra("_llm_reasoning_content"))
-                if event.get_platform_name() == "lark":
+                if event.get_platform_name() == "webchat":
+                    # Deliver reasoning with the reply, outside its plain-text segments.
+                    event.set_extra("_webchat_pending_reasoning", reasoning_content)
+                elif event.get_platform_name() == "lark":
                     result.chain.insert(
                         0,
                         Json(

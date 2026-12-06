@@ -6,11 +6,13 @@ import asyncio
 import datetime
 import json
 import zoneinfo
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from bot.core import logger
+from bot.core import bot_config, logger
 from bot.core.agent.message import TextPart
+from bot.core.i18n import get_config_locale, translate
 from bot.core.message.components import File, Reply
 from bot.core.message.mention_render import supplement_mention_display
 from bot.core.platform.agent_wakeup_event import AgentWakeupEvent
@@ -120,6 +122,7 @@ async def _apply_file_extract(
     event: BotMessageEvent,
     req: ProviderRequest,
     config: InputProcessingSettings,
+    locale: str = "zh-CN",
 ) -> None:
     file_paths = []
     file_names = []
@@ -135,7 +138,7 @@ async def _apply_file_extract(
     if not file_paths:
         return
     if not req.prompt:
-        req.prompt = "总结一下文件里面讲了什么？"
+        req.prompt = translate("file_extract_default_prompt", locale=locale)
     if config.file_extract_prov == "moonshotai":
         if not config.file_extract_msh_api_key:
             logger.error("Moonshot AI API key for file extract is not set")
@@ -290,8 +293,16 @@ async def prepare_input_content(
     req.audio_urls = normalize_and_dedupe_strings(req.audio_urls)
 
     if config.file_extract_enabled:
+        effective_cfg = (
+            plugin_context.get_config(umo=event.unified_msg_origin)
+            if plugin_context is not None and hasattr(plugin_context, "get_config")
+            else None
+        )
+        locale = get_config_locale(
+            effective_cfg if isinstance(effective_cfg, Mapping) else bot_config
+        )
         try:
-            await _apply_file_extract(event, req, config)
+            await _apply_file_extract(event, req, config, locale=locale)
         except Exception as exc:  # noqa: BLE001
             logger.error("Error occurred while applying file extract: %s", exc)
 
@@ -370,7 +381,7 @@ def collect_plugin_capabilities(
     from bot.core.skills.skill_manager import SkillManager
     from bot.core.star.agent_capabilities import filter_skills, filter_tools
 
-    registered = context.get_llm_tool_manager().get_full_tool_set()
+    registered = context.get_llm_tool_manager().get_registered_tools()
     tools = ToolSet(tools=list(registered))
     tools = filter_tools(event, tools)
     settings = context.get_config(umo=event.unified_msg_origin).get(
@@ -378,7 +389,9 @@ def collect_plugin_capabilities(
     )
     try:
         skills = SkillManager().list_skills(
-            active_only=True, runtime=settings.get("computer_use_runtime", "none")
+            active_only=True,
+            runtime=settings.get("computer_use_runtime", "none"),
+            include_same_names=True,
         )
         skills = filter_skills(
             [skill for skill in skills if skill.source_type == "plugin"],

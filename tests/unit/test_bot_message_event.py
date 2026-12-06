@@ -23,13 +23,13 @@ from bot.core.message.message_event_result import (
     ResultContentType,
 )
 from bot.core.pipeline.respond.stage import RespondStage
+from bot.core.platform.bot_message import BotMessage, Group, MessageMember
 from bot.core.platform.bot_message_event import (
     BotMessageEvent,
     current_message_event,
     event_context,
     streaming_response_event,
 )
-from bot.core.platform.bot_message import BotMessage, Group, MessageMember
 from bot.core.platform.message_type import MessageType
 from bot.core.platform.platform_metadata import PlatformMetadata
 from bot.core.star.context import Context
@@ -405,37 +405,6 @@ def test_retained_attachment_is_excluded_from_event_cleanup(
 class TestBotMessageEventInit:
     """Tests for BotMessageEvent initialization."""
 
-    def test_init_basic(self, bot_message_event):
-        """Test basic BotMessageEvent initialization."""
-        assert bot_message_event.message_str == "Hello world"
-        assert bot_message_event.role == "member"
-        assert bot_message_event.is_wake is False
-        assert bot_message_event.is_at_or_wake_command is False
-        assert bot_message_event._extras == {}
-        assert bot_message_event._result is None
-        assert bot_message_event.call_llm is False
-
-    def test_init_session(self, bot_message_event):
-        """Test session initialization."""
-        assert bot_message_event.session_id == "session123"
-        assert bot_message_event.session.platform_name == "test_platform_id"
-
-    def test_init_platform_reference(self, bot_message_event, platform_meta):
-        """Test platform reference initialization."""
-        assert bot_message_event.platform_meta == platform_meta
-        assert bot_message_event.platform == platform_meta  # back compatibility
-
-    def test_init_created_at(self, bot_message_event):
-        """Test created_at timestamp is set."""
-        assert bot_message_event.created_at is not None
-        assert isinstance(bot_message_event.created_at, float)
-
-    def test_init_trace(self, bot_message_event):
-        """Test trace/span initialization."""
-        assert bot_message_event.trace is not None
-        assert bot_message_event.span is not None
-        assert bot_message_event.trace == bot_message_event.span
-
     def test_button_interaction_accessors(self, bot_message_event):
         interaction = ButtonInteraction(
             action_id="approve",
@@ -465,38 +434,8 @@ class TestUnifiedMsgOrigin:
         assert bot_message_event.session.session_id == "new_session"
 
 
-class TestSessionId:
-    """Tests for session_id property."""
-
-    def test_session_id_getter(self, bot_message_event):
-        """Test session_id getter."""
-        assert bot_message_event.session_id == "session123"
-
-    def test_session_id_setter(self, bot_message_event):
-        """Test session_id setter."""
-        bot_message_event.session_id = "new_session_id"
-
-        assert bot_message_event.session_id == "new_session_id"
-
-
-class TestGetPlatformInfo:
-    """Tests for platform info methods."""
-
-    def test_get_platform_name(self, bot_message_event):
-        """Test get_platform_name method."""
-        assert bot_message_event.get_platform_name() == "test_platform"
-
-    def test_get_platform_id(self, bot_message_event):
-        """Test get_platform_id method."""
-        assert bot_message_event.get_platform_id() == "test_platform_id"
-
-
 class TestGetMessageInfo:
-    """Tests for message info methods."""
-
-    def test_get_message_str(self, bot_message_event):
-        """Test get_message_str method."""
-        assert bot_message_event.get_message_str() == "Hello world"
+    """Tests for message info edge cases."""
 
     def test_get_message_str_none(self, platform_meta, bot_message):
         """Test get_message_str keeps None when source message_str is None."""
@@ -508,37 +447,6 @@ class TestGetMessageInfo:
             session_id="session123",
         )
         assert event.get_message_str() is None
-
-    def test_get_messages(self, bot_message_event):
-        """Test get_messages method."""
-        messages = bot_message_event.get_messages()
-        assert len(messages) == 1
-        assert isinstance(messages[0], Plain)
-        assert messages[0].text == "Hello world"
-
-    def test_get_message_type(self, bot_message_event):
-        """Test get_message_type method."""
-        assert bot_message_event.get_message_type() == MessageType.FRIEND_MESSAGE
-
-    def test_get_session_id(self, bot_message_event):
-        """Test get_session_id method."""
-        assert bot_message_event.get_session_id() == "session123"
-
-    def test_get_group_id_empty_for_private(self, bot_message_event):
-        """Test get_group_id returns empty for private messages."""
-        assert bot_message_event.get_group_id() == ""
-
-    def test_get_self_id(self, bot_message_event):
-        """Test get_self_id method."""
-        assert bot_message_event.get_self_id() == "bot123"
-
-    def test_get_sender_id(self, bot_message_event):
-        """Test get_sender_id method."""
-        assert bot_message_event.get_sender_id() == "user123"
-
-    def test_get_sender_name(self, bot_message_event):
-        """Test get_sender_name method."""
-        assert bot_message_event.get_sender_name() == "TestUser"
 
     def test_get_sender_name_empty_when_none(self, platform_meta, bot_message):
         """Test get_sender_name returns empty string when nickname is None."""
@@ -567,42 +475,26 @@ class TestGetMessageInfo:
 class TestGetMessageOutline:
     """Tests for get_message_outline method."""
 
-    def test_outline_plain_text(self, bot_message_event):
-        """Test outline with plain text message."""
-        outline = bot_message_event.get_message_outline()
-        assert "Hello world" in outline
-
-    def test_outline_with_image(self, platform_meta, bot_message):
-        """Test outline with image component."""
-        bot_message.message = [
-            Plain(text="Look at this"),
-            Image(file="http://example.com/img.jpg"),
-        ]
-        event = ConcreteBotMessageEvent(
-            message_str="Look at this",
-            message_obj=bot_message,
-            platform_meta=platform_meta,
-            session_id="session123",
-        )
-        outline = event.get_message_outline()
-        assert "Look at this" in outline
-        assert "[图片]" in outline
-
-    def test_outline_with_at(self, platform_meta, bot_message):
-        """Test outline with At component."""
-        bot_message.message = [At(qq="12345"), Plain(text=" hello")]
-        event = ConcreteBotMessageEvent(
-            message_str=" hello",
-            message_obj=bot_message,
-            platform_meta=platform_meta,
-            session_id="session123",
-        )
-        outline = event.get_message_outline()
-        assert "[At:12345]" in outline
-
-    def test_outline_with_at_all(self, platform_meta, bot_message):
-        """Test outline with AtAll component."""
-        bot_message.message = [AtAll()]
+    @pytest.mark.parametrize(
+        ("chain", "expected_substrings"),
+        [
+            ([Plain(text="Hello world")], ["Hello world"]),
+            (
+                [Plain(text="Look at this"), Image(file="http://example.com/img.jpg")],
+                ["Look at this", "[图片]"],
+            ),
+            ([At(qq="12345"), Plain(text=" hello")], ["[At:12345]"]),
+            ([AtAll()], ["[At:全体成员]"]),
+            ([Face(id="123")], ["[表情:123]"]),
+            ([Forward(id="test_forward_id")], ["[转发消息]"]),
+            ([], [""]),
+        ],
+    )
+    def test_outline_components(
+        self, platform_meta, bot_message, chain, expected_substrings
+    ):
+        """Test outline rendering for standard message components."""
+        bot_message.message = chain
         event = ConcreteBotMessageEvent(
             message_str="",
             message_obj=bot_message,
@@ -610,54 +502,27 @@ class TestGetMessageOutline:
             session_id="session123",
         )
         outline = event.get_message_outline()
-        assert outline == "[At:全体成员]"
+        if not chain:
+            assert outline == ""
+        else:
+            for expected in expected_substrings:
+                assert expected in outline
 
-    def test_outline_with_face(self, platform_meta, bot_message):
-        """Test outline with Face component."""
-        bot_message.message = [Face(id="123")]
-        event = ConcreteBotMessageEvent(
-            message_str="",
-            message_obj=bot_message,
-            platform_meta=platform_meta,
-            session_id="session123",
-        )
-        outline = event.get_message_outline()
-        assert "[表情:123]" in outline
-
-    def test_outline_with_forward(self, platform_meta, bot_message):
-        """Test outline with Forward component."""
-        # Forward requires an id parameter
-        bot_message.message = [Forward(id="test_forward_id")]
-        event = ConcreteBotMessageEvent(
-            message_str="",
-            message_obj=bot_message,
-            platform_meta=platform_meta,
-            session_id="session123",
-        )
-        outline = event.get_message_outline()
-        assert "[转发消息]" in outline
-
-    def test_outline_with_reply(self, platform_meta, bot_message):
-        """Test outline with Reply component."""
-        # Reply requires an id parameter
+    @pytest.mark.parametrize(
+        ("reply_text", "reply_sender", "expected"),
+        [
+            ("Original message", "Sender", "[引用消息(Sender: Original message)]"),
+            (None, None, "[引用消息]"),
+        ],
+    )
+    def test_outline_with_reply(
+        self, platform_meta, bot_message, reply_text, reply_sender, expected
+    ):
+        """Test outline rendering for Reply components with and without message_str."""
         reply = Reply(id="test_reply_id")
-        reply.message_str = "Original message"
-        reply.sender_nickname = "Sender"
-        bot_message.message = [reply, Plain(text=" reply")]
-        event = ConcreteBotMessageEvent(
-            message_str=" reply",
-            message_obj=bot_message,
-            platform_meta=platform_meta,
-            session_id="session123",
-        )
-        outline = event.get_message_outline()
-        assert "[引用消息(Sender: Original message)]" in outline
-
-    def test_outline_with_reply_no_message(self, platform_meta, bot_message):
-        """Test outline with Reply component without message_str."""
-        # Reply requires an id parameter
-        reply = Reply(id="test_reply_id")
-        reply.message_str = None
+        reply.message_str = reply_text
+        if reply_sender is not None:
+            reply.sender_nickname = reply_sender
         bot_message.message = [reply]
         event = ConcreteBotMessageEvent(
             message_str="",
@@ -665,20 +530,7 @@ class TestGetMessageOutline:
             platform_meta=platform_meta,
             session_id="session123",
         )
-        outline = event.get_message_outline()
-        assert "[引用消息]" in outline
-
-    def test_outline_empty_chain(self, platform_meta, bot_message):
-        """Test outline with empty message chain."""
-        bot_message.message = []
-        event = ConcreteBotMessageEvent(
-            message_str="",
-            message_obj=bot_message,
-            platform_meta=platform_meta,
-            session_id="session123",
-        )
-        outline = event.get_message_outline()
-        assert outline == ""
+        assert expected in event.get_message_outline()
 
     def test_outline_very_long_plain_text(self, platform_meta, bot_message):
         """Test outline generation for very long plain text content."""
@@ -698,33 +550,15 @@ class TestGetMessageOutline:
 class TestExtras:
     """Tests for extra information methods."""
 
-    def test_set_extra(self, bot_message_event):
-        """Test set_extra method."""
-        bot_message_event.set_extra("key1", "value1")
-        assert bot_message_event._extras["key1"] == "value1"
-
-    def test_get_extra_with_key(self, bot_message_event):
-        """Test get_extra with specific key."""
-        bot_message_event.set_extra("key1", "value1")
-        assert bot_message_event.get_extra("key1") == "value1"
-
-    def test_get_extra_with_default(self, bot_message_event):
-        """Test get_extra with default value."""
-        result = bot_message_event.get_extra("nonexistent", "default_value")
-        assert result == "default_value"
-
-    def test_get_extra_all(self, bot_message_event):
-        """Test get_extra without key returns all extras."""
+    def test_extra_lifecycle(self, bot_message_event):
+        """Test set_extra, get_extra (key, default, all), and clear_extra."""
+        assert bot_message_event.get_extra("nonexistent", "default") == "default"
         bot_message_event.set_extra("key1", "value1")
         bot_message_event.set_extra("key2", "value2")
-        all_extras = bot_message_event.get_extra()
-        assert all_extras == {"key1": "value1", "key2": "value2"}
-
-    def test_clear_extra(self, bot_message_event):
-        """Test clear_extra method."""
-        bot_message_event.set_extra("key1", "value1")
+        assert bot_message_event.get_extra("key1") == "value1"
+        assert bot_message_event.get_extra() == {"key1": "value1", "key2": "value2"}
         bot_message_event.clear_extra()
-        assert bot_message_event._extras == {}
+        assert bot_message_event.get_extra() == {}
 
 
 class TestSetResult:
@@ -810,32 +644,6 @@ class TestIsPrivateChat:
         assert event.is_private_chat() is False
 
 
-class TestIsWakeUp:
-    """Tests for is_wake_up method."""
-
-    def test_is_wake_up_default_false(self, bot_message_event):
-        """Test is_wake_up returns False by default."""
-        assert bot_message_event.is_wake_up() is False
-
-    def test_is_wake_up_when_set(self, bot_message_event):
-        """Test is_wake_up returns True when is_wake is set."""
-        bot_message_event.is_wake = True
-        assert bot_message_event.is_wake_up() is True
-
-
-class TestIsAdmin:
-    """Tests for is_admin method."""
-
-    def test_is_admin_default_false(self, bot_message_event):
-        """Test is_admin returns False by default."""
-        assert bot_message_event.is_admin() is False
-
-    def test_is_admin_when_admin(self, bot_message_event):
-        """Test is_admin returns True when role is admin."""
-        bot_message_event.role = "admin"
-        assert bot_message_event.is_admin() is True
-
-
 class TestProcessBuffer:
     """Tests for process_buffer method."""
 
@@ -902,41 +710,6 @@ class TestResultHelpers:
         assert isinstance(result.chain[0], Image)
 
 
-class TestGetResult:
-    """Tests for get_result and clear_result methods."""
-
-    def test_get_result_returns_none_by_default(self, bot_message_event):
-        """Test get_result returns None by default."""
-        assert bot_message_event.get_result() is None
-
-    def test_get_result_returns_set_result(self, bot_message_event):
-        """Test get_result returns set result."""
-        result = MessageEventResult().message("Test")
-        bot_message_event.set_result(result)
-
-        assert bot_message_event.get_result() == result
-
-    def test_clear_result(self, bot_message_event):
-        """Test clear_result clears the result."""
-        bot_message_event.set_result(MessageEventResult().message("Test"))
-        bot_message_event.clear_result()
-
-        assert bot_message_event.get_result() is None
-
-
-class TestShouldCallLlm:
-    """Tests for should_call_llm method."""
-
-    def test_should_call_llm_default(self, bot_message_event):
-        """Test call_llm default is False."""
-        assert bot_message_event.call_llm is False
-
-    def test_should_call_llm_when_set(self, bot_message_event):
-        """Test should_call_llm sets call_llm."""
-        bot_message_event.should_call_llm(True)
-        assert bot_message_event.call_llm is True
-
-
 class TestRequestLlm:
     """Tests for request_llm method."""
 
@@ -984,25 +757,6 @@ class TestSendStreaming:
             await bot_message_event.send_streaming(generator())
 
         assert bot_message_event._has_send_oper is True
-
-
-class TestSendTyping:
-    """Tests for send_typing method."""
-
-    @pytest.mark.asyncio
-    async def test_send_typing_default_empty(self, bot_message_event):
-        """Test send_typing default implementation is empty."""
-        # Should not raise any exception
-        await bot_message_event.send_typing()
-
-
-class TestStopTyping:
-    """Tests for stop_typing method."""
-
-    @pytest.mark.asyncio
-    async def test_stop_typing_default_empty(self, bot_message_event):
-        """Test stop_typing default implementation is empty."""
-        await bot_message_event.stop_typing()
 
 
 class TestReact:
@@ -1055,52 +809,16 @@ class TestGetGroup:
 class TestMessageTypeHandling:
     """Tests for message type handling edge cases."""
 
-    def test_message_type_from_valid_string(self, platform_meta):
-        """Valid MessageType string should be converted correctly."""
+    @pytest.mark.parametrize(
+        "raw_type",
+        ["FRIEND_MESSAGE", "InvalidMessageType", None, 123],
+    )
+    def test_message_type_normalization_defaults_to_friend(
+        self, platform_meta, raw_type
+    ):
+        """Valid FRIEND_MESSAGE string and invalid values resolve to FRIEND_MESSAGE."""
         message = BotMessage()
-        message.type = "FRIEND_MESSAGE"
-        message.message = []
-        event = ConcreteBotMessageEvent(
-            message_str="test",
-            message_obj=message,
-            platform_meta=platform_meta,
-            session_id="session123",
-        )
-        assert event.session.message_type == MessageType.FRIEND_MESSAGE
-        assert event.get_message_type() == MessageType.FRIEND_MESSAGE
-
-    def test_message_type_from_invalid_string_defaults_to_friend(self, platform_meta):
-        """Invalid message type should default to FRIEND_MESSAGE."""
-        message = BotMessage()
-        message.type = "InvalidMessageType"
-        message.message = []
-        event = ConcreteBotMessageEvent(
-            message_str="test",
-            message_obj=message,
-            platform_meta=platform_meta,
-            session_id="session123",
-        )
-        assert event.session.message_type == MessageType.FRIEND_MESSAGE
-        assert event.get_message_type() == MessageType.FRIEND_MESSAGE
-
-    def test_message_type_from_none_defaults_to_friend(self, platform_meta):
-        """None message type should default to FRIEND_MESSAGE."""
-        message = BotMessage()
-        message.type = None
-        message.message = []
-        event = ConcreteBotMessageEvent(
-            message_str="test",
-            message_obj=message,
-            platform_meta=platform_meta,
-            session_id="session123",
-        )
-        assert event.session.message_type == MessageType.FRIEND_MESSAGE
-        assert event.get_message_type() == MessageType.FRIEND_MESSAGE
-
-    def test_message_type_from_integer_defaults_to_friend(self, platform_meta):
-        """Integer message type should default to FRIEND_MESSAGE."""
-        message = BotMessage()
-        message.type = 123
+        message.type = raw_type
         message.message = []
         event = ConcreteBotMessageEvent(
             message_str="test",

@@ -4,19 +4,17 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable
-from typing import Any, TypeVar, cast
-
-T = TypeVar("T")
+from typing import Any, cast
 
 
-async def resolve_maybe_awaitable(value: T | Awaitable[T]) -> T:
+async def resolve_maybe_awaitable[T](value: T | Awaitable[T]) -> T:
     """把可能是 awaitable 的值解析成最终结果（嵌套 awaitable 也会被逐层展开）。"""
     while inspect.isawaitable(value):
         value = await cast(Awaitable[T], value)
     return cast(T, value)
 
 
-async def run_maybe_async(
+async def run_maybe_async[T](
     operation: Callable[[], T | Awaitable[T]] | T | Awaitable[T],
 ) -> T:
     """执行 ``operation`` 并 await 出结果：可调用则先调用，同步返回值也可直接传入。"""

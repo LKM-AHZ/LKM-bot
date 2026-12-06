@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -10,7 +10,7 @@ from bot.dashboard.services.config_profile_service import ConfigProfileService
 
 def test_get_system_config_includes_effective_server_time() -> None:
     """Verify that the response includes server UTC time and configured offset."""
-    fixed_time = datetime(2026, 8, 7, 2, 31, tzinfo=timezone.utc)
+    fixed_time = datetime(2026, 8, 7, 2, 31, tzinfo=UTC)
     service = ConfigProfileService(
         SimpleNamespace(
             bot_config_mgr=SimpleNamespace(

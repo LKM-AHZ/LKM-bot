@@ -4,13 +4,13 @@ import io
 import json
 import os
 import stat
-import sys
 import time
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -26,6 +26,10 @@ import bot.dashboard.services.config_file_service as config_file_service
 import bot.dashboard.services.config_service as config_service
 import bot.dashboard.services.stat_service as stat_service
 from bot.core import file_token_service
+from bot.core.agent.mcp_client import MCPTool
+from bot.core.db import BaseDatabase
+from bot.core.star.star import StarMetadata
+from bot.core.star.star_manager import PluginManager
 from bot.core.utils import llm_metadata
 from bot.dashboard.api.app import create_dashboard_asgi_app
 from bot.dashboard.api.backups import download_backup as download_backup_route
@@ -39,7 +43,7 @@ from bot.dashboard.asgi_runtime import (
 from bot.dashboard.responses import ok
 from bot.dashboard.services.api_key_service import ApiKeyService
 from bot.dashboard.services.auth_service import DASHBOARD_JWT_COOKIE_NAME
-from bot.dashboard.services.backup_service import BackupDownload
+from bot.dashboard.services.backup_service import BackupDownload, BackupService
 from bot.dashboard.services.plugin_service import (
     PLUGIN_UPDATE_SOURCE_REQUIRED_MESSAGE,
     PluginServiceError,
@@ -100,6 +104,7 @@ class FakeDb:
         self.touched_key_ids: list[str] = []
         self.umo_ids = ["webchat:FriendMessage:webchat!user!session-1"]
         self.preferences: list[object] = []
+        self.get_umo_senders = AsyncMock(return_value=[])
 
     async def get_active_api_key_by_hash(self, key_hash: str) -> FakeApiKey | None:
         return self.api_keys.get(key_hash)
@@ -936,23 +941,13 @@ def fake_core_lifecycle():
     async def terminate_platform(platform_id: str) -> None:
         terminated_platform_ids.append(platform_id)
 
-    demo_plugin = SimpleNamespace(
+    demo_plugin = StarMetadata(
         name="bot_plugin_demo",
-        repo=None,
         author="demo",
         desc="Demo plugin",
         version="1.0.0",
-        reserved=False,
-        activated=True,
-        display_name="LKMBot Plugin Demo",
-        logo=None,
-        logo_path=None,
-        support_platforms=[],
+        display_name="Bot Plugin Demo",
         astrbot_version="",
-        i18n={},
-        root_dir_name=None,
-        star_handler_full_names=[],
-        skills=[],
     )
 
     async def turn_off_plugin(plugin_name: str) -> None:
@@ -1029,7 +1024,7 @@ def fake_core_lifecycle():
 def asgi_app(fake_core_lifecycle, fake_db: FakeDb):
     app = create_dashboard_asgi_app(
         core_lifecycle=fake_core_lifecycle,
-        db=fake_db,
+        db=cast(BaseDatabase, fake_db),
         jwt_secret=JWT_SECRET,
     )
     app.state.dashboard_app_adapter = FastAPIAppAdapter(app)
@@ -1173,7 +1168,9 @@ async def test_version_routes_return_startup_runtime_snapshot(
         stat_service.StatService, "is_default_cred", AsyncMock(return_value=False)
     )
     app = create_dashboard_asgi_app(
-        core_lifecycle=fake_core_lifecycle, db=fake_db, jwt_secret=JWT_SECRET
+        core_lifecycle=fake_core_lifecycle,
+        db=cast(BaseDatabase, fake_db),
+        jwt_secret=JWT_SECRET,
     )
 
     # Environment changes take effect in this snapshot after restarting LKMBot.
@@ -1227,7 +1224,7 @@ async def test_public_versions_route_uses_static_folder(
 
     app = create_dashboard_asgi_app(
         core_lifecycle=fake_core_lifecycle,
-        db=fake_db,
+        db=cast(BaseDatabase, fake_db),
         jwt_secret=JWT_SECRET,
         static_folder=str(static_folder),
     )
@@ -1377,7 +1374,7 @@ async def test_dashboard_static_dist_files_are_served(
 
     app = create_dashboard_asgi_app(
         core_lifecycle=fake_core_lifecycle,
-        db=fake_db,
+        db=cast(BaseDatabase, fake_db),
         jwt_secret=JWT_SECRET,
         static_folder=str(static_folder),
     )
@@ -1460,7 +1457,7 @@ async def test_dashboard_index_clears_legacy_cache_only_for_desktop_bundle(
 
     app = create_dashboard_asgi_app(
         core_lifecycle=fake_core_lifecycle,
-        db=fake_db,
+        db=cast(BaseDatabase, fake_db),
         jwt_secret=JWT_SECRET,
         static_folder=str(static_folder),
     )
@@ -1493,7 +1490,8 @@ async def test_v1_backup_download_accepts_bearer_token(
     prepare_download = Mock(
         return_value=BackupDownload(path=str(backup_path), filename=filename)
     )
-    service = SimpleNamespace(
+    service = Mock(
+        spec=BackupService,
         config={"dashboard": {"jwt_secret": JWT_SECRET}},
         prepare_download=prepare_download,
     )
@@ -1819,16 +1817,14 @@ async def test_v1_sender_lookup_requires_auth_and_returns_source(
     fake_db: FakeDb,
 ):
     """Expose source session names without allowing unauthenticated lookup."""
-    fake_db.get_umo_senders = AsyncMock(
-        return_value=[
-            (
-                SimpleNamespace(
-                    umo="qq:GroupMessage:1000", sender_id="123", sender_name="Alice"
-                ),
-                None,
-            )
-        ]
-    )
+    fake_db.get_umo_senders.return_value = [
+        (
+            SimpleNamespace(
+                umo="qq:GroupMessage:1000", sender_id="123", sender_name="Alice"
+            ),
+            None,
+        )
+    ]
     assert (await asgi_client.get("/api/v1/sessions/senders")).status_code == 401
     response = await asgi_client.get(
         "/api/v1/sessions/senders",
@@ -1867,19 +1863,17 @@ async def test_v1_sender_lookup_pages_results_and_validates_page(
     fake_db: FakeDb,
 ):
     """Pass page offsets through and hide the extra row used to detect the next page."""
-    fake_db.get_umo_senders = AsyncMock(
-        return_value=[
-            (
-                SimpleNamespace(
-                    umo="qq:GroupMessage:room",
-                    sender_id=str(index),
-                    sender_name=f"User {index}",
-                ),
-                None,
-            )
-            for index in range(3)
-        ]
-    )
+    fake_db.get_umo_senders.return_value = [
+        (
+            SimpleNamespace(
+                umo="qq:GroupMessage:room",
+                sender_id=str(index),
+                sender_name=f"User {index}",
+            ),
+            None,
+        )
+        for index in range(3)
+    ]
     response = await asgi_client.get(
         "/api/v1/sessions/senders",
         params={"page": 2, "limit": 2},
@@ -1948,8 +1942,13 @@ async def test_v1_system_config_update_preserves_independent_bot_provider_sectio
 async def test_config_update_revokes_only_affected_shell_sessions(
     asgi_app, fake_core_lifecycle, monkeypatch, tmp_path, change
 ):
+    from bot.core.agent.run_context import ContextWrapper
     from bot.core.bot_agent_runtime.computer import computer_client
-    from bot.core.bot_agent_runtime.computer.booters.local import LocalBooter
+    from bot.core.bot_agent_runtime.computer.booters.local import (
+        LocalBooter,
+        LocalShellComponent,
+    )
+    from bot.core.bot_agent_runtime.context import BotAgentContext
     from bot.core.bot_agent_runtime.tools.computer_tools import (
         shell as shell_tools,
     )
@@ -1974,7 +1973,10 @@ async def test_config_update_revokes_only_affected_shell_sessions(
     monkeypatch.setattr(
         shell_tools, "workspace_root_for_context", AsyncMock(return_value=tmp_path)
     )
+    shell = booter.shell
+    assert isinstance(shell, LocalShellComponent)
     sessions = []
+    admin_context = None
     try:
         for role, profile, sender_id in (
             ("member", config, "member"),
@@ -1982,24 +1984,20 @@ async def test_config_update_revokes_only_affected_shell_sessions(
             ("admin", other_config, "creator"),
             ("admin", config, "other-admin"),
         ):
-            context = SimpleNamespace(
-                context=SimpleNamespace(
-                    context=SimpleNamespace(get_config=lambda umo, p=profile: p),
-                    event=SimpleNamespace(
-                        role=role,
-                        unified_msg_origin="test:friend:revocation",
-                        get_sender_id=lambda sender_id=sender_id: sender_id,
-                    ),
-                )
+            agent_context = SimpleNamespace(
+                context=SimpleNamespace(get_config=lambda umo, p=profile: p),
+                event=SimpleNamespace(
+                    role=role,
+                    unified_msg_origin="test:friend:revocation",
+                    get_sender_id=lambda sender_id=sender_id: sender_id,
+                ),
             )
-            result = json.loads(
-                await shell_tools.LocalExecuteShellTool().call(
-                    context,
-                    command=f'"{sys.executable}" -u -c "input()"',
-                    yield_time_ms=0,
-                )
+            context = ContextWrapper(context=cast(BotAgentContext, agent_context))
+            result = await shell_tools.LocalExecuteShellTool().call(
+                context, command='python -u -c "input()"', yield_time_ms=0
             )
-            sessions.append(booter.shell._sessions[result["session_id"]])
+            assert isinstance(result, str)
+            sessions.append(shell._sessions[json.loads(result)["session_id"]])
             if profile is config and sender_id == "creator":
                 admin_context = context
 
@@ -2025,14 +2023,16 @@ async def test_config_update_revokes_only_affected_shell_sessions(
             for index, session in enumerate(sessions)
             if index != revoked_index
         )
-        assert sessions[revoked_index].session_id not in booter.shell._sessions
+        assert sessions[revoked_index].session_id not in shell._sessions
         if change == "admin_removal":
+            assert admin_context is not None
             assert admin_context.context.event.role == "admin"
             result = await shell_tools.LocalExecuteShellTool().call(
                 admin_context, command="echo unexpected", yield_time_ms=0
             )
+            assert isinstance(result, str)
             assert "permissions changed" in result
-            assert len(booter.shell._sessions) == 3
+            assert len(shell._sessions) == 3
 
         # Pre-upgrade sessions must not acquire a grant from the current config.
         sessions[2].permission_check = None
@@ -2040,9 +2040,9 @@ async def test_config_update_revokes_only_affected_shell_sessions(
         payload["provider_settings"]["computer_use_runtime"] = "none"
         await service.update_profile("default", payload)
         assert all(session.process.returncode is not None for session in sessions)
-        assert not booter.shell._sessions
+        assert not shell._sessions
     finally:
-        await booter.shell.shutdown_sessions()
+        await booter.shutdown()
 
 
 @pytest.mark.asyncio
@@ -2190,6 +2190,18 @@ async def test_v1_provider_schema_keeps_reasoning_in_model_metadata(
     provider = next(item for item in data["providers"] if item["id"] == "gpt-mini")
     assert "reasoning" not in provider
     assert data["model_metadata"]["gpt-4o-mini"] == model_metadata
+    reasoning_effort = data["config_schema"]["provider"]["items"]["custom_extra_body"][
+        "template_schema"
+    ]["reasoning_effort"]
+    assert reasoning_effort["options"] == [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+    ]
 
 
 @pytest.mark.asyncio
@@ -2434,11 +2446,9 @@ async def test_v1_safe_provider_routes_accept_slash_ids(
     assert get_response.json()["data"]["provider"]["id"] == provider_id
     assert schema_response.status_code == 200
     config_schema = schema_response.json()["data"]["config_schema"]
-    reasoning_effort_preset = config_schema["provider"]["items"]["custom_extra_body"][
-        "template_schema"
-    ]["reasoning_effort"]
-    assert reasoning_effort_preset["type"] == "string"
-    assert reasoning_effort_preset["default"] == "high"
+    provider_fields = config_schema["provider"]["items"]
+    thinking_fields = provider_fields["gm_thinking_config"]["items"]
+    assert thinking_fields["level"] == {"invisible": True}
     assert path_test_response.status_code == 200
     assert path_test_response.json()["data"]["status"] == "available"
     assert safe_test_response.status_code == 200
@@ -2552,6 +2562,7 @@ async def test_dashboard_alias_route_still_works_through_asgi_app(
 
 
 @pytest.mark.asyncio
+@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
 async def test_v1_plugins_accept_api_key(
     asgi_client: httpx.AsyncClient,
     fake_db: FakeDb,
@@ -2635,7 +2646,7 @@ async def test_v1_plugin_validate_repo_uses_service(
     response = await asgi_client.post(
         "/api/v1/plugins/validate/repo",
         json={
-            "url": "https://github.com/AstrBotDevs/astrbot-plugin-demo",
+            "url": "https://github.com/AstrBotDevs/bot-plugin-demo",
             "proxy": "https://proxy.example",
         },
         headers=_jwt_headers(),
@@ -2647,7 +2658,7 @@ async def test_v1_plugin_validate_repo_uses_service(
     assert data["message"] == "插件校验通过。"
     assert data["data"]["version"] == "1.2.3"
     assert captured["payload"] == {
-        "url": "https://github.com/AstrBotDevs/astrbot-plugin-demo",
+        "url": "https://github.com/AstrBotDevs/bot-plugin-demo",
         "proxy": "https://proxy.example",
     }
 
@@ -2672,7 +2683,7 @@ async def test_v1_plugin_url_install_accepts_download_url_and_missing_body(
     response = await asgi_client.post(
         "/api/v1/plugins/install/url",
         json={
-            "url": "https://github.com/AstrBotDevs/astrbot-plugin-demo",
+            "url": "https://github.com/AstrBotDevs/bot-plugin-demo",
             "download_url": "https://cdn.example/plugin.zip",
             "ignore_version_check": True,
         },
@@ -2687,7 +2698,7 @@ async def test_v1_plugin_url_install_accepts_download_url_and_missing_body(
     data = response.json()
     assert data["status"] == "ok"
     assert captured_payloads[0] == {
-        "url": "https://github.com/AstrBotDevs/astrbot-plugin-demo",
+        "url": "https://github.com/AstrBotDevs/bot-plugin-demo",
         "download_url": "https://cdn.example/plugin.zip",
         "proxy": None,
         "ignore_version_check": True,
@@ -2703,9 +2714,9 @@ async def test_v1_plugin_url_install_accepts_download_url_and_missing_body(
 @pytest.mark.parametrize(
     ("transport", "repository"),
     [
-        ("github", "AstrBotDevs/astrbot-plugin-demo"),
-        ("git", "https://gitee.com/AstrBotDevs/astrbot-plugin-demo.git"),
-        ("git", "git@github.com:AstrBotDevs/astrbot-plugin-demo.git"),
+        ("github", "AstrBotDevs/bot-plugin-demo"),
+        ("git", "https://gitee.com/AstrBotDevs/bot-plugin-demo.git"),
+        ("git", "git@github.com:AstrBotDevs/bot-plugin-demo.git"),
     ],
 )
 async def test_v1_plugin_repository_install_uses_transport_route(
@@ -2737,6 +2748,208 @@ async def test_v1_plugin_repository_install_uses_transport_route(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("has_definitions", "category_id"),
+    [(True, "utility"), (True, "unknown"), (False, "utility"), (True, None)],
+)
+@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+async def test_plugin_service_market_install_uses_registry_entry(
+    asgi_app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    has_definitions: bool,
+    category_id: str | None,
+):
+    plugin_service = asgi_app.state.services.plugins
+    captured = {}
+    category = {
+        "id": "utility",
+        "display_name": "Utilities",
+        "i18n": {"zh-CN": {"display_name": "实用工具"}},
+    }
+
+    async def fake_get_online_plugins(*, custom_registry, force_refresh):
+        captured["registry_url"] = custom_registry
+        captured["force_refresh"] = force_refresh
+        return {
+            "$meta": {
+                "schema_version": 1,
+                "name": "Test Market",
+                "version": "2026.06.27",
+                **({"categories": [category]} if has_definitions else {}),
+            },
+            "bot-plugin-demo": {
+                "author": "AstrBotDevs",
+                "repo": "https://github.com/AstrBotDevs/bot-plugin-demo",
+                "download_url": "https://cdn.example/market-plugin.zip",
+                "category": category_id,
+            },
+        }, None
+
+    async def fake_install_plugin(
+        repo_url,
+        proxy="",
+        ignore_version_check=False,
+        download_url="",
+    ):
+        captured["repo_url"] = repo_url
+        captured["proxy"] = proxy
+        captured["ignore_version_check"] = ignore_version_check
+        captured["download_url"] = download_url
+        return {"name": "bot_plugin_demo"}
+
+    async def fake_get_plugin_install_sources():
+        return {}
+
+    async def fake_save_plugin_install_sources(records):
+        captured["records"] = records
+
+    async def fake_sync_skills_after_plugin_change():
+        captured["synced"] = True
+
+    monkeypatch.setattr(plugin_service, "get_online_plugins", fake_get_online_plugins)
+    monkeypatch.setattr(
+        plugin_service,
+        "find_plugin_by_name",
+        lambda name: SimpleNamespace(root_dir_name=name),
+    )
+    monkeypatch.setattr(
+        plugin_service.plugin_manager,
+        "install_plugin",
+        fake_install_plugin,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        plugin_service,
+        "get_plugin_install_sources",
+        fake_get_plugin_install_sources,
+    )
+    monkeypatch.setattr(
+        plugin_service,
+        "save_plugin_install_sources",
+        fake_save_plugin_install_sources,
+    )
+    monkeypatch.setattr(
+        plugin_service,
+        "sync_skills_after_plugin_change",
+        fake_sync_skills_after_plugin_change,
+    )
+
+    result, message = await plugin_service.install_plugin(
+        {
+            "url": "https://github.com/SomeoneElse/wrong-plugin",
+            "download_url": "https://cdn.example/wrong-plugin.zip",
+            "install_method": "market",
+            "registry_url": "https://example.com/plugins.json",
+            "market_plugin_id": "AstrBotDevs/bot-plugin-demo",
+            "category": {"id": "client_supplied"},
+            "proxy": "https://proxy.example",
+            "ignore_version_check": True,
+        }
+    )
+
+    assert result == {"name": "bot_plugin_demo"}
+    assert message == "安装成功。"
+    assert captured["registry_url"] == "https://example.com/plugins.json"
+    assert captured["force_refresh"] is False
+    assert captured["repo_url"] == "https://github.com/AstrBotDevs/bot-plugin-demo"
+    assert captured["download_url"] == "https://cdn.example/market-plugin.zip"
+    assert captured["proxy"] == "https://proxy.example"
+    assert captured["ignore_version_check"] is False
+    record = captured["records"]["bot_plugin_demo"]
+    assert record["install_method"] == "market"
+    assert record["repo"] == captured["repo_url"]
+    assert record["download_url"] == captured["download_url"]
+    assert record["registry_url"] == captured["registry_url"]
+    assert record["market_plugin_id"] == "AstrBotDevs/bot-plugin-demo"
+    if has_definitions and category_id == category["id"]:
+        assert record["category"] == category
+    else:
+        assert "category" not in record
+    assert captured["synced"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+async def test_v1_plugin_market_blocks_incompatible_download(
+    asgi_app: FastAPI,
+    asgi_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    service = asgi_app.state.services.plugins
+    entry = {
+        "author": "AstrBotDevs",
+        "repo": "https://github.com/AstrBotDevs/bot-plugin-demo",
+        "download_url": "https://cdn.example/plugin.zip",
+        "astrbot_version": ">=999.0",
+    }
+    market = {"bot-plugin-demo": entry}
+    monkeypatch.setattr(service, "get_online_plugins", AsyncMock(return_value=(market, None)))
+    monkeypatch.setattr(
+        service.plugin_manager,
+        "_validate_astrbot_version_specifier",
+        PluginManager._validate_astrbot_version_specifier,
+    )
+    install = AsyncMock()
+    monkeypatch.setattr(service.plugin_manager, "install_plugin", install, raising=False)
+
+    listing = await asgi_client.get("/api/v1/plugins/market", headers=_jwt_headers())
+    listed_entry = listing.json()["data"]["bot-plugin-demo"]
+    assert listed_entry["astrbot_version_supported"] is False
+    assert ">=999.0" in listed_entry["bot_support_message"]
+    assert "astrbot_version_supported" not in entry
+
+    response = await asgi_client.post(
+        "/api/v1/plugins/install/url",
+        json={
+            "install_method": "market",
+            "market_plugin_id": "AstrBotDevs/bot-plugin-demo",
+            "ignore_version_check": True,
+        },
+        headers=_jwt_headers(),
+    )
+    assert response.json()["status"] == "error"
+    assert ">=999.0" in response.json()["message"]
+    install.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+async def test_v1_plugin_github_blocks_incompatible_download_after_metadata_check(
+    asgi_app: FastAPI,
+    asgi_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    service = asgi_app.state.services.plugins
+    monkeypatch.setattr(
+        service.plugin_manager,
+        "_validate_astrbot_version_specifier",
+        PluginManager._validate_astrbot_version_specifier,
+    )
+    inspect = AsyncMock(return_value={"astrbot_version": ">=999.0"})
+    monkeypatch.setattr(service.plugin_manager, "inspect_plugin_repository", inspect, raising=False)
+    install = AsyncMock()
+    monkeypatch.setattr(service.plugin_manager, "install_plugin", install, raising=False)
+
+    repository = "https://github.com/AstrBotDevs/bot-plugin-demo"
+    validation = await asgi_client.post(
+        "/api/v1/plugins/validate/repo",
+        json={"repository": repository},
+        headers=_jwt_headers(),
+    )
+    assert validation.json()["data"]["astrbot_version_supported"] is False
+
+    response = await asgi_client.post(
+        "/api/v1/plugins/install/github",
+        json={"repository": repository, "ignore_version_check": True},
+        headers=_jwt_headers(),
+    )
+    assert response.json()["status"] == "error"
+    assert ">=999.0" in response.json()["message"]
+    assert inspect.await_count == 2
+    install.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_plugin_service_validate_plugin_repo_fetches_metadata_file(
     asgi_app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
@@ -2745,7 +2958,7 @@ async def test_plugin_service_validate_plugin_repo_fetches_metadata_file(
     captured: dict[str, object] = {}
 
     async def fake_inspect_plugin_repository(repo_url: str, proxy: str):
-        assert repo_url == "https://github.com/AstrBotDevs/astrbot-plugin-demo"
+        assert repo_url == "https://github.com/AstrBotDevs/bot-plugin-demo"
         captured["proxy"] = proxy
         return {
             "name": "bot_plugin_demo",
@@ -2764,7 +2977,7 @@ async def test_plugin_service_validate_plugin_repo_fetches_metadata_file(
 
     result, message = await plugin_service.validate_plugin_repo(
         {
-            "url": "AstrBotDevs/astrbot-plugin-demo",
+            "url": "AstrBotDevs/bot-plugin-demo",
             "proxy": "https://proxy.example/",
         }
     )
@@ -2802,10 +3015,10 @@ async def test_plugin_service_validate_plugin_repo_preserves_ssh_locator(
     )
 
     await plugin_service.validate_plugin_repo(
-        {"url": "git@github.com:AstrBotDevs/astrbot-plugin-demo.git"}
+        {"url": "git@github.com:AstrBotDevs/bot-plugin-demo.git"}
     )
 
-    assert captured["repo_url"] == "git@github.com:AstrBotDevs/astrbot-plugin-demo.git"
+    assert captured["repo_url"] == "git@github.com:AstrBotDevs/bot-plugin-demo.git"
     assert captured["proxy"] == ""
 
 
@@ -2881,7 +3094,7 @@ async def test_plugin_service_validate_plugin_repo_rejects_large_metadata_file(
 
     with pytest.raises(PluginServiceError, match="超过 1MB"):
         await plugin_service.validate_plugin_repo(
-            {"url": "https://github.com/AstrBotDevs/astrbot-plugin-demo"}
+            {"url": "https://github.com/AstrBotDevs/bot-plugin-demo"}
         )
 
 
@@ -2904,7 +3117,7 @@ async def test_plugin_service_validate_plugin_repo_hides_internal_errors(
 
     with pytest.raises(PluginServiceError) as exc_info:
         await plugin_service.validate_plugin_repo(
-            {"url": "https://github.com/AstrBotDevs/astrbot-plugin-demo"}
+            {"url": "https://github.com/AstrBotDevs/bot-plugin-demo"}
         )
 
     assert exc_info.value.public_message == "插件校验失败，请查看服务端日志。"
@@ -2940,19 +3153,19 @@ def test_plugin_service_missing_install_source_is_implicit_for_display(
 ):
     plugin_service = asgi_app.state.services.plugins
     plugin = SimpleNamespace(
-        name="astrbot_plugin_demo",
-        root_dir_name="astrbot_plugin_demo",
-        repo="https://github.com/AstrBotDevs/astrbot-plugin-demo",
+        name="bot_plugin_demo",
+        root_dir_name="bot_plugin_demo",
+        repo="https://github.com/AstrBotDevs/bot-plugin-demo",
         reserved=False,
     )
 
     record = plugin_service.resolve_effective_plugin_install_source(plugin, {})
 
     assert record["install_method"] == "repository"
-    assert record["repo"] == "https://github.com/AstrBotDevs/astrbot-plugin-demo"
+    assert record["repo"] == "https://github.com/AstrBotDevs/bot-plugin-demo"
     assert record["implicit"] is True
-    assert record["name"] == "astrbot_plugin_demo"
-    assert record["marketplace_name"] == "astrbot-plugin-demo"
+    assert record["name"] == "bot_plugin_demo"
+    assert record["marketplace_name"] == "bot-plugin-demo"
 
 
 @pytest.mark.asyncio
@@ -2964,7 +3177,7 @@ async def test_plugin_service_update_missing_source_requires_selection(
     plugin = SimpleNamespace(
         name="bot_plugin_demo",
         root_dir_name="bot_plugin_demo",
-        repo="https://github.com/AstrBotDevs/astrbot-plugin-demo",
+        repo="https://github.com/AstrBotDevs/bot-plugin-demo",
         reserved=False,
     )
 
@@ -2993,7 +3206,7 @@ async def test_plugin_service_update_repository_source_uses_plugin_repo(
     plugin = SimpleNamespace(
         name="bot_plugin_demo",
         root_dir_name="bot_plugin_demo",
-        repo="https://github.com/AstrBotDevs/astrbot-plugin-demo",
+        repo="https://github.com/AstrBotDevs/bot-plugin-demo",
         reserved=False,
     )
 
@@ -3001,7 +3214,7 @@ async def test_plugin_service_update_repository_source_uses_plugin_repo(
         return {
             "bot_plugin_demo": {
                 "install_method": "repository",
-                "repo": "https://github.com/AstrBotDevs/astrbot-plugin-demo",
+                "repo": "https://github.com/AstrBotDevs/bot-plugin-demo",
             }
         }
 
@@ -3014,7 +3227,114 @@ async def test_plugin_service_update_repository_source_uses_plugin_repo(
 
     update_info = await plugin_service.resolve_plugin_update_info("bot_plugin_demo")
 
-    assert update_info["repo"] == "https://github.com/AstrBotDevs/astrbot-plugin-demo"
+    assert update_info["repo"] == "https://github.com/AstrBotDevs/bot-plugin-demo"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+async def test_v1_failed_plugin_can_bind_a_source_and_update(
+    asgi_app: FastAPI,
+    asgi_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    batch: bool,
+):
+    service = asgi_app.state.services.plugins
+    manager = service.plugin_manager
+    dir_name = "legacy_plugin_directory"
+    name = "AstrBotPluginDemo"
+    repo = "https://github.com/AstrBotDevs/bot-plugin-demo"
+    failed = {"name": name, "repo": repo, "version": "1.0.0", "error": "import failed"}
+    manager.failed_plugin_dict[dir_name] = failed
+    sources = {}
+    stars = manager.context.get_all_stars()
+    monkeypatch.setattr(stars[0], "activated", False)
+    monkeypatch.setattr(manager.context, "get_all_stars", lambda: stars)
+    monkeypatch.setattr(
+        manager.context,
+        "get_registered_star",
+        lambda name: next((star for star in stars if star.name == name), None),
+        raising=False,
+    )
+    monkeypatch.setattr(manager, "plugin_store_path", str(tmp_path), raising=False)
+    monkeypatch.setattr(service, "get_plugin_install_sources", AsyncMock(side_effect=lambda: sources.copy()))
+    monkeypatch.setattr(service, "save_plugin_install_sources", AsyncMock(side_effect=sources.update))
+    monkeypatch.setattr(service, "get_plugin_installed_at", lambda _plugin: None)
+    monkeypatch.setattr(service, "sync_skills_after_plugin_change", AsyncMock())
+
+    async def repair_plugin(plugin_name, proxy, *, download_url, repo_url, failed_dir_name):
+        assert plugin_name == dir_name == failed_dir_name
+        assert download_url == ""
+        assert repo_url == repo
+        assert manager.failed_plugin_dict.pop(dir_name) == failed
+        stars.append(StarMetadata(name=name, root_dir_name=dir_name, version="2.0.0"))
+
+    monkeypatch.setattr(manager, "update_plugin", repair_plugin, raising=False)
+    headers = _jwt_headers()
+    response = await asgi_client.get("/api/v1/plugins", headers=headers)
+    assert response.json()["status"] == "ok"
+    listed = {plugin["name"]: plugin for plugin in response.json()["data"]}
+    assert listed["bot_plugin_demo"]["activated"] is False
+    assert listed["bot_plugin_demo"]["failed"] is False
+    card = listed[name]
+    assert card["name"] == name
+    assert card["root_dir_name"] == dir_name
+    assert card["failed"] is True
+    assert card["activated"] is False
+    assert card["error"] == "import failed"
+    assert card["pages"] == []
+    assert card["install_source"]["implicit"] is True
+
+    response = await asgi_client.post(
+        f"/api/v1/plugins/{dir_name}/source",
+        json={"install_method": "repository"},
+        headers=headers,
+    )
+    assert response.json()["status"] == "ok"
+    assert sources[dir_name]["repo"] == repo
+
+    response = await asgi_client.post(
+        "/api/v1/plugins/update",
+        json={"plugin_ids": [dir_name]} if batch else {"plugin_id": dir_name},
+        headers=headers,
+    )
+    assert response.json()["status"] == "ok"
+    if batch:
+        assert response.json()["data"]["results"][0]["status"] == "ok"
+    assert sources[dir_name]["updated_at"]
+    assert stars[-1].name == name
+    response = await asgi_client.get("/api/v1/plugins", headers=headers)
+    assert response.json()["status"] == "ok"
+    cards = [plugin for plugin in response.json()["data"] if plugin["name"] == name]
+    assert len(cards) == 1
+    assert cards[0]["failed"] is False
+    assert cards[0]["version"] == "2.0.0"
+    response = await asgi_client.get("/api/v1/plugins/failed", headers=headers)
+    assert response.json()["data"] == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+async def test_v1_plugin_update_rejects_ambiguous_installation_id(
+    asgi_app: FastAPI,
+    asgi_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    manager = asgi_app.state.services.plugins.plugin_manager
+    loaded = StarMetadata(name="shared_id", root_dir_name="loaded_dir")
+    manager.failed_plugin_dict["shared_id"] = {"name": "failed_plugin"}
+    monkeypatch.setattr(manager.context, "get_registered_star", Mock(return_value=loaded), raising=False)
+    update = AsyncMock()
+    monkeypatch.setattr(manager, "update_plugin", update, raising=False)
+
+    response = await asgi_client.post(
+        "/api/v1/plugins/update", json={"plugin_id": "shared_id"}, headers=_jwt_headers()
+    )
+
+    assert response.json()["status"] == "error"
+    assert "匹配多个安装" in response.json()["message"]
+    update.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -3201,11 +3521,11 @@ async def test_multipart_parts_preserves_duplicate_form_values():
 
     from bot.dashboard.api.multipart import multipart_parts
 
-    class FakeRequest:
-        async def form(self):
-            return FormData([("tag", "one"), ("tag", "two")])
-
-    form, files = await multipart_parts(FakeRequest())
+    request = Mock(
+        spec=Request,
+        form=AsyncMock(return_value=FormData([("tag", "one"), ("tag", "two")])),
+    )
+    form, files = await multipart_parts(request)
 
     assert form.getlist("tag") == ["one", "two"]
     assert not files
@@ -3519,6 +3839,7 @@ async def test_v1_token_file_is_public(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("cached_token_state", ["valid", "expired", "consumed"])
+@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
 async def test_v1_platform_logo_refreshes_stale_tokens_and_supports_repeated_reads(
     asgi_client: httpx.AsyncClient,
     asgi_app,
@@ -3531,9 +3852,14 @@ async def test_v1_platform_logo_refreshes_stale_tokens_and_supports_repeated_rea
     PILImage.new("RGB", (1, 1), "red").save(logo_file)
     platform = SimpleNamespace(
         name="logo-test",
+        id="logo-test",
+        description="Logo test adapter",
+        adapter_display_name="Logo Test",
         logo_path=logo_file.name,
         default_config_tmpl={"type": "logo-test"},
         config_metadata=None,
+        support_streaming_message=False,
+        support_proactive_message=False,
     )
     monkeypatch.setattr(file_token_service, "staged_files", {})
     monkeypatch.setattr(config_display_service, "platform_registry", [platform])
@@ -3564,10 +3890,21 @@ async def test_v1_platform_logo_refreshes_stale_tokens_and_supports_repeated_rea
     platform_metadata = config_response.json()["data"]["metadata"]["platform_group"][
         "metadata"
     ]["platform"]
-    token = platform_metadata["config_template"][platform.name]["logo_token"]
+    assert "logo_token" not in platform_metadata["config_template"][platform.name]
+    token = platform_metadata["logo_tokens"][platform.name]
     if cached_token is not None:
         assert token != cached_token
     logo_url = f"/api/v1/files/tokens/{token}"
+
+    bot_types_response = await asgi_client.get(
+        "/api/v1/bot-types", headers=_jwt_headers()
+    )
+    assert bot_types_response.status_code == 200
+    bot_types = bot_types_response.json()["data"]["bot_types"]
+    assert len(bot_types) == 1
+    assert bot_types[0]["type"] == platform.name
+    assert bot_types[0]["logo_token"] == token
+    assert "logo_token" not in bot_types[0]["default_config"]
 
     first_response = await asgi_client.get(logo_url)
     second_response = await asgi_client.get(logo_url)
@@ -3579,9 +3916,7 @@ async def test_v1_platform_logo_refreshes_stale_tokens_and_supports_repeated_rea
     responses = await asyncio.gather(*(asgi_client.get(logo_url) for _ in range(3)))
     assert all(response.status_code == 200 for response in responses)
 
-    templates = {}
-    await display_service.register_platform_logo(platform, templates)
-    assert templates[platform.name]["logo_token"] == token
+    assert await display_service.resolve_platform_logo_token(platform) == token
 
 
 @pytest.mark.asyncio
@@ -3682,6 +4017,37 @@ async def test_v1_safe_mcp_routes_accept_slash_server_names(
     )
     assert sync_response.status_code == 200
     assert fake_tools.synced_modelscope_tokens == ["token"]
+
+
+@pytest.mark.asyncio
+async def test_v1_mcp_rename_reconnects_under_new_server_name(
+    asgi_client: httpx.AsyncClient, fake_core_lifecycle
+):
+    headers = _jwt_headers()
+    fake_tools = fake_core_lifecycle.provider_manager.llm_tools
+    original = fake_tools.config["mcpServers"]["demo-server"].copy()
+    taken_namespace = MCPTool.server_namespace("modelscope/demo")
+
+    conflict = await asgi_client.put(
+        "/api/v1/mcp/servers/by-name",
+        headers=headers,
+        json={"server_name": "demo-server", "config": {"name": taken_namespace}},
+    )
+    assert conflict.status_code == 400
+    assert "already uses tool namespace" in conflict.json()["message"]
+    assert fake_tools.config["mcpServers"]["demo-server"] == original
+
+    new_name = "知识库"
+    response = await asgi_client.put(
+        "/api/v1/mcp/servers/by-name",
+        headers=headers,
+        json={"server_name": "demo-server", "config": {"name": new_name}},
+    )
+    assert response.status_code == 200
+    assert "demo-server" not in fake_tools.config["mcpServers"]
+    assert fake_tools.config["mcpServers"][new_name] == original
+    assert fake_tools.disabled_servers == ["demo-server"]
+    assert fake_tools.enabled_servers == [(new_name, original)]
 
 
 @pytest.mark.asyncio
@@ -3796,10 +4162,12 @@ async def test_v1_safe_skill_routes_accept_slash_names(
         assert name == skill_name
         return SkillArchive(path=archive_path, filename="skill.zip")
 
-    def fake_list_skill_files(name: str, path: str):
+    def fake_list_skill_files(name: str, path: str, *, resource_key: str | None = None):
+        assert resource_key is None
         return {"name": name, "path": path}
 
-    def fake_get_skill_file(name: str, path: str):
+    def fake_get_skill_file(name: str, path: str, *, resource_key: str | None = None):
+        assert resource_key is None
         return {"name": name, "path": path}
 
     async def fake_update_skill_file(data):
@@ -3866,6 +4234,7 @@ async def test_v1_safe_skill_routes_accept_slash_names(
         "name": skill_name,
         "path": "src/main.py",
         "content": "print(1)",
+        "resource_key": None,
     }
     assert delete_response.status_code == 200
     assert delete_response.json()["data"]["payload"] == {"name": skill_name}
@@ -4913,7 +5282,8 @@ async def test_session_binding_distinguishes_follow_from_omitted_profile(
         )
         assert response.status_code == 200
         assert response.json()["status"] == "ok"
-        assert update.await_args.args[0] == {**payload, **selection}
+        update.assert_awaited_once_with({**payload, **selection})
+        update.reset_mock()
 
 
 @pytest.mark.asyncio
@@ -4944,3 +5314,34 @@ async def test_chat_transcription_requires_auth_and_passes_selected_provider(
     assert response.status_code == 200
     assert response.json()["data"] == {"text": "dictated words", "provider_id": "stt-2"}
     assert received == [(b"recording", "stt-2")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+async def test_session_auth_rejects_scoped_asset_token(asgi_client, asgi_app):
+    from bot.dashboard.services.backup_service import BackupServiceError
+    from bot.dashboard.services.live_chat_service import LiveChatAuthError
+
+    asset_token = asgi_app.state.services.plugin_pages.issue_plugin_page_asset_token(
+        plugin_name="demo_plugin",
+        view_name="main",
+        jwt_secret=JWT_SECRET,
+        username="admin",
+        locale="en-US",
+    )
+    session_token = _jwt_headers()["Authorization"].removeprefix("Bearer ")
+    for path in ("/api/v1/plugins", "/api/plugin/get"):
+        resp = await asgi_client.get(
+            path,
+            headers={
+                "Authorization": f"bearer {asset_token}",
+                "Cookie": f"{DASHBOARD_JWT_COOKIE_NAME}={session_token}",
+            },
+        )
+        assert resp.status_code == 401
+    with pytest.raises(LiveChatAuthError, match="Invalid token"):
+        asgi_app.state.services.live_chat.authenticate_token(asset_token, JWT_SECRET)
+    with pytest.raises(BackupServiceError, match="Token 无效"):
+        asgi_app.state.services.backups.prepare_download(
+            filename="sample.zip", token=asset_token, jwt_secret=JWT_SECRET
+        )

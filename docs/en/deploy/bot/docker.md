@@ -5,62 +5,61 @@
 >
 > This tutorial assumes you have Docker installed in your environment. If not, please refer to the [Docker official documentation](https://docs.docker.com/get-docker/) for installation.
 
-> [!NOTE]
-> **This repository is the LKM fork and no longer ships `compose.yml` / `compose-with-shipyard.yml`** —
-> they are managed by the root orchestration repository **LKM-Website** (the `--profile bot` services in
-> its `docker-compose.yml`, the APISIX gateway route on a dedicated subdomain, and its `deploy/k8s/`
-> manifests). Deployment is defined by the "LKM Bot" section of that repo's `DEPLOYMENT.md`.
-> The generic instructions below are kept for upstream compatibility; "Deploy with Docker" (`docker run`)
-> still applies when you are not using the LKM stack.
-
 ## Deploy with Docker Compose
 
-::: details Deploy LKMBot Only (LKM stack)
+::: details Deploy LKMBot Only (General Method)
 
-The LKM environment does **not** use this repository's compose file. Use the root orchestration repo
-(LKMBot is an optional component and is not started with the main stack):
+First, clone the LKMBot repository to your local machine:
 
 ```bash
-git clone https://github.com/LKM-AHZ/LKM-Website.git
-cd LKM-Website
-git clone https://github.com/Alma1314/LKM-bot.git
-docker compose --profile bot up -d --build
+git clone https://github.com/AstrBotDevs/AstrBot
+cd LKMBot
 ```
 
-The dashboard publishes no host port; it is exposed by the gateway as `bot.<community-domain>`
-(add the DNS record for that subdomain and issue its certificate first).
-If you only want a standalone LKMBot without the LKM stack, use the "Deploy with Docker" section below.
+Then, run Compose:
+
+```bash
+sudo docker compose up -d
+```
+
+> [!TIP]
+> If your network environment is in mainland China, the above command will not pull properly. You may need to modify the compose.yml file and replace `image: soulter/bot:latest` with `image: m.daocloud.io/docker.io/soulter/bot:latest`.
 :::
 
 ::: details Deploy with Agent Sandbox Environment
 
 Supports native Python code execution, Shell code execution, and other features.
 
-In the LKM stack the sandbox (Shipyard) shares the same `--profile bot`, so it starts together:
+Deployment method:
 
 ```bash
-cd LKM-Website
-docker compose --profile bot up -d --build
+git clone https://github.com/AstrBotDevs/AstrBot
+cd LKMBot
+# Modify the environment variable configuration in the compose-with-shipyard.yml file, such as Shipyard's access token, etc.
+docker compose -f compose-with-shipyard.yml up -d
+docker pull soulter/shipyard-ship:latest
 ```
 
-⚠️ The sandbox mounts `/var/run/docker.sock` (equivalent to host root). Enable it only when needed and
-tear it down with `docker compose --profile bot down`. Note that LKMBot defaults to
-`sandbox.booter=shipyard_neo` while the root stack runs the **legacy Bay**: set the booter to `shipyard`
-in the dashboard (Configuration → Sandbox), point the endpoint at `http://shipyard:8156` and fill in
-the access token for it to take effect.
-
-For configuration and usage details, see the [Agent Sandbox Environment](/en/use/bot-agent-sandbox.md) documentation.
+For configuration and usage details, see the [Agent Sandbox Environment](../../use/bot-agent-sandbox.md) documentation.
 :::
 
 
 ## Deploy with Docker
 
 ```bash
-git clone https://github.com/Alma1314/LKM-bot.git
-cd LKM-bot
-docker build -t lkmbot:latest .
-sudo docker run -itd -p 6185:6185 -p 6199:6199 -v $PWD/data:/LKMBot/data -v /etc/localtime:/etc/localtime:ro -v /etc/timezone:/etc/timezone:ro --name lkmbot lkmbot:latest
+mkdir bot
+cd bot
+sudo docker run -itd -p 6185:6185 -p 6199:6199 -v $PWD/data:/AstrBot/data -v /etc/localtime:/etc/localtime:ro -v /etc/timezone:/etc/timezone:ro --name bot soulter/bot:latest
 ```
+
+> [!TIP]
+> If your network environment is in mainland China, the above command will not pull properly. Please use the following command to pull the image:
+>
+> ```bash
+> sudo docker run -itd -p 6185:6185 -p 6199:6199 -v $PWD/data:/AstrBot/data -v /etc/localtime:/etc/localtime:ro -v /etc/timezone:/etc/timezone:ro --name bot m.daocloud.io/docker.io/soulter/bot:latest
+> ```
+>
+> (Thanks to DaoCloud ❤️)
 
 > No need to add sudo on Windows, same below
 > Sync Host Time on Windows (requires WSL2)
@@ -73,7 +72,7 @@ sudo docker run -itd -p 6185:6185 -p 6199:6199 -v $PWD/data:/LKMBot/data -v /etc
 View LKMBot logs with the following command:
 
 ```bash
-sudo docker logs -f lkmbot
+sudo docker logs -f bot
 ```
 
 
@@ -84,35 +83,43 @@ sudo docker logs -f lkmbot
 Set `TZ` to the standard IANA time zone format (Region/City). Use `Asia/Shanghai` for China.
 
 ```bash
-docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "%cd%\data:/LKMBot/data" --name lkmbot lkmbot:latest
+docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "%cd%\data:/AstrBot/data" --name bot soulter/bot:latest
 ```
+> [!TIP]
+> If your network environment is in mainland China, the above command will not pull properly. Please use the following command to pull the image:
+>
+> ```bash
+> docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "%cd%\data:/AstrBot/data" --name bot m.daocloud.io/docker.io/soulter/bot:latest
+> ```
+>
+> (Thanks to DaoCloud ❤️)
 
 ### For PowerShell
 
 Set `TZ` to the standard IANA time zone format (Region/City). Use `Asia/Shanghai` for China.
 
 ```powershell
-docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "${PWD}\data:/LKMBot/data" --name lkmbot lkmbot:latest
+docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "${PWD}\data:/AstrBot/data" --name bot soulter/bot:latest
 ```
+> [!TIP]
+> If your network environment is in mainland China, the above command will not pull properly. Please use the following command to pull the image:
+>
+> ```powershell
+> docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "${PWD}\data:/AstrBot/data" --name bot m.daocloud.io/docker.io/soulter/bot:latest
+> ```
+>
+> (Thanks to DaoCloud ❤️)
 
 ## 🎉 All Done
 
 If everything goes well, you will see logs printed by LKMBot.
 
-If there are no errors, you will see LKMBot's startup logs (listen address and the generated initial dashboard password).
-
-> [!IMPORTANT]
-> **The panel is owned by this repository's `dashboard/` directory.** Build it with
-> `pnpm --dir dashboard install --frozen-lockfile` and `pnpm --dir dashboard build`.
-> The bot serves `bot/dashboard/dist/` on port 6185. The Dockerfile builds and bundles it
-> automatically; standalone images use `--build-arg BOT_BASE_PATH=/`, while the LKM stack
-> passes its configured `/bot` prefix. `--webui-dir` and `data/dist/` remain explicit overrides.
-> The former website-hosted panel now maps to the bot's own static server; no website checkout is needed.
+If there are no errors, you will see a log message similar to `🌈 Dashboard started, accessible at` with several links. Open one of the links to access the LKMBot dashboard.
 
 > [!TIP]
-> Since Docker isolates the network environment, you cannot use `localhost` to reach the container's endpoints.
+> Since Docker isolates the network environment, you cannot use `localhost` to access the dashboard.
 >
-> New users must use the random password printed in the startup logs to log in for the first time. Use the username shown in the logs (usually `lkmbot`) and change the password after first login.
+> New users must use the random password printed in the startup logs to log in for the first time. Use the username shown in the logs (usually `bot`) and change the password after first login.
 >
 > If deployed on a cloud server, you need to open ports `6180-6200` and `11451` in the cloud provider's console.
 

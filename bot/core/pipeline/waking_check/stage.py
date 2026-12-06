@@ -1,5 +1,3 @@
-from collections.abc import AsyncGenerator
-
 from bot import logger
 from bot.core.i18n import get_config_locale, translate
 from bot.core.message.components import (
@@ -76,7 +74,7 @@ class WakingCheckStage(Stage):
     async def process(
         self,
         event: BotMessageEvent,
-    ) -> None | AsyncGenerator[None, None]:
+    ) -> None:
         # ignore bot self message
         if (
             self.ignore_bot_self_message
