@@ -127,7 +127,7 @@ export default defineConfig(({ command }) => ({
       // 浏览器在子路径模式下请求 `${basePrefix}/api/...`；剥掉前缀后转发给面板进程
       // （与生产网关 proxy-rewrite 的行为一致，保证 dev 与线上路径语义相同）。
       [`${basePrefix}/api`]: {
-        target: 'http://127.0.0.1:6185/',
+        target: process.env.LKM_DASHBOARD_DEV_PROXY || 'http://127.0.0.1:6185/',
         changeOrigin: true,
         ws: true,
         rewrite: (path) =>

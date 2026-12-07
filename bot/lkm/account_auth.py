@@ -31,7 +31,10 @@ DEFAULT_TIMEOUT_S = 8.0
 #: A dead peer should fail fast; the read budget stays generous for a slow hash.
 CONNECT_TIMEOUT_S = 3.0
 #: Community account level allowed into the control plane.
-REQUIRED_ACCOUNT_LEVEL = "admin"
+REQUIRED_ACCOUNT_LEVEL_ENV = "LKM_BOT_REQUIRED_ACCOUNT_LEVEL"
+REQUIRED_ACCOUNT_LEVEL = (
+    os.environ.get(REQUIRED_ACCOUNT_LEVEL_ENV, "").strip() or "admin"
+)
 
 
 class AccountAuthUnavailable(Exception):

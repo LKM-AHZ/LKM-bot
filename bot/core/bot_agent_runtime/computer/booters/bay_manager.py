@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import tarfile
 from typing import Any
 
@@ -19,14 +20,23 @@ import aiohttp
 from bot.api import logger
 
 # ---------------------------------------------------------------------------
-# Constants
+# Constants (override via environment for non-default hosts / images)
 # ---------------------------------------------------------------------------
 
-BAY_IMAGE = "ghcr.io/astrbotdevs/shipyard-neo-bay:latest"
+BAY_IMAGE = (
+    os.environ.get("LKM_BAY_IMAGE", "").strip()
+    or "ghcr.io/astrbotdevs/shipyard-neo-bay:latest"
+)
 BAY_CONTAINER_NAME = "bot-bay"
 BAY_LABEL = "bot.bay.managed"
-BAY_PORT = 8114
-HEALTH_TIMEOUT_S = 60
+BAY_PORT = int(os.environ.get("LKM_BAY_PORT", "") or 8114)
+#: Host/port the auto-started Bay container binds to and is reached at.
+BAY_HOST = os.environ.get("LKM_BAY_HOST", "").strip() or "127.0.0.1"
+DOCKER_SOCKET = (
+    os.environ.get("LKM_DOCKER_SOCKET", "").strip() or "/var/run/docker.sock"
+)
+BAY_DATA_DIR = os.environ.get("LKM_BAY_DATA_DIR", "").strip() or "/app/data"
+HEALTH_TIMEOUT_S = int(os.environ.get("LKM_BAY_HEALTH_TIMEOUT_S", "") or 60)
 HEALTH_POLL_INTERVAL_S = 2
 
 
@@ -71,14 +81,14 @@ class BayContainerManager:
                 cid = existing["Id"][:12]
                 logger.info("[BayManager] Reusing existing Bay container: %s", cid)
                 self._container = await self._docker.containers.get(existing["Id"])
-                return f"http://127.0.0.1:{self._host_port}"
+                return f"http://{BAY_HOST}:{self._host_port}"
             else:
                 # Container exists but stopped — restart it
                 logger.info("[BayManager] Restarting stopped Bay container")
                 container = await self._docker.containers.get(existing["Id"])
                 await container.start()
                 self._container = container
-                return f"http://127.0.0.1:{self._host_port}"
+                return f"http://{BAY_HOST}:{self._host_port}"
 
         # 2. Pull image if needed
         await self._pull_image_if_needed()
@@ -95,17 +105,19 @@ class BayContainerManager:
             "Env": [
                 "BAY_SERVER__HOST=0.0.0.0",
                 f"BAY_SERVER__PORT={BAY_PORT}",
-                "BAY_DATA_DIR=/app/data",
+                f"BAY_DATA_DIR={BAY_DATA_DIR}",
                 # allow_anonymous=false → auto-provisions API key
                 "BAY_SECURITY__ALLOW_ANONYMOUS=false",
             ],
             "HostConfig": {
                 "PortBindings": {
-                    f"{BAY_PORT}/tcp": [{"HostPort": str(self._host_port)}],
+                    f"{BAY_PORT}/tcp": [
+                        {"HostIp": BAY_HOST, "HostPort": str(self._host_port)}
+                    ],
                 },
                 "Binds": [
                     # Bay needs Docker socket to create sandbox containers
-                    "/var/run/docker.sock:/var/run/docker.sock",
+                    f"{DOCKER_SOCKET}:/var/run/docker.sock",
                 ],
                 "RestartPolicy": {"Name": "unless-stopped"},
             },
@@ -116,11 +128,11 @@ class BayContainerManager:
         await self._container.start()
         logger.info("[BayManager] Bay container started: %s", BAY_CONTAINER_NAME)
 
-        return f"http://127.0.0.1:{self._host_port}"
+        return f"http://{BAY_HOST}:{self._host_port}"
 
     async def wait_healthy(self, timeout: int = HEALTH_TIMEOUT_S) -> None:
         """Block until Bay's ``/health`` endpoint returns 200."""
-        url = f"http://127.0.0.1:{self._host_port}/health"
+        url = f"http://{BAY_HOST}:{self._host_port}/health"
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
         last_error: str = ""

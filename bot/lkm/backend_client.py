@@ -34,19 +34,24 @@ BASE_URL_ENV = "LKM_SERVICE_BASE_URL"
 TOKEN_ENV = "LKM_INTERNAL_TOKEN"
 PUBLIC_ORIGIN_ENV = "LKM_SERVICE_PUBLIC_ORIGIN"
 TIMEOUT_ENV = "LKM_SERVICE_TIMEOUT_S"
+UPLOAD_TIMEOUT_ENV = "LKM_SERVICE_UPLOAD_TIMEOUT_S"
+CONNECT_TIMEOUT_ENV = "LKM_SERVICE_CONNECT_TIMEOUT_S"
+BREAKER_THRESHOLD_ENV = "LKM_BACKEND_BREAKER_THRESHOLD"
+BREAKER_COOLDOWN_ENV = "LKM_BACKEND_BREAKER_COOLDOWN_S"
+RETRY_DELAY_ENV = "LKM_BACKEND_RETRY_DELAY_S"
 
 DEFAULT_TIMEOUT_S = 10.0
 #: Uploads are much slower than metadata calls (audio/images up to ``bot_media_max_bytes``).
-UPLOAD_TIMEOUT_S = 120.0
+UPLOAD_TIMEOUT_S = float(os.environ.get(UPLOAD_TIMEOUT_ENV, "") or 120.0)
 #: Connecting is either fast or broken; waiting the full read budget for a dead peer
 #: turns a backend outage into a two-minute delay on every reply.
-CONNECT_TIMEOUT_S = 3.0
+CONNECT_TIMEOUT_S = float(os.environ.get(CONNECT_TIMEOUT_ENV, "") or 3.0)
 #: Consecutive transport/5xx failures before the circuit opens.
-BREAKER_THRESHOLD = 3
+BREAKER_THRESHOLD = int(os.environ.get(BREAKER_THRESHOLD_ENV, "") or 3)
 #: How long a tripped circuit fails fast before the next probe.
-BREAKER_COOLDOWN_S = 60.0
+BREAKER_COOLDOWN_S = float(os.environ.get(BREAKER_COOLDOWN_ENV, "") or 60.0)
 #: Transport errors are retried once (uploads are content-addressed server-side).
-RETRY_DELAY_S = 0.1
+RETRY_DELAY_S = float(os.environ.get(RETRY_DELAY_ENV, "") or 0.1)
 
 
 class BackendUnavailable(Exception):

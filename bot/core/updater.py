@@ -20,6 +20,18 @@ from .zip_updater import ReleaseInfo, _RepoZipUpdater
 
 __all__ = ["BotUpdater", "UpdateProgress", "UpdateProgressCallback"]
 
+#: Repository used as the release/update source; override for forks or self-hosted mirrors.
+UPDATE_REPOSITORY_ENV = "LKM_UPDATE_REPOSITORY"
+DEFAULT_UPDATE_REPOSITORY = "LKM-AHZ/LKM-bot"
+
+
+def get_update_repository() -> str:
+    """Return the configured GitHub ``owner/repo`` update source."""
+    return (
+        os.environ.get(UPDATE_REPOSITORY_ENV, "").strip().strip("/")
+        or DEFAULT_UPDATE_REPOSITORY
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class UpdateProgress:
@@ -64,10 +76,11 @@ class BotUpdater(_RepoZipUpdater):
         # GitHub's REST API is the release source: the payload shape (tag_name / published_at /
         # body / zipball_url) is exactly what the old third-party proxy returned, so the rest of
         # this module is unchanged.
+        repository = get_update_repository()
         self._release_api = (
-            "https://api.github.com/repos/Alma1314/LKM-bot/releases?per_page=100"
+            f"https://api.github.com/repos/{repository}/releases?per_page=100"
         )
-        self._repository_url = "https://github.com/Alma1314/LKM-bot"
+        self._repository_url = f"https://github.com/{repository}"
 
     async def check_update(
         self,

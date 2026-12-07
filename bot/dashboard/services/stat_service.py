@@ -39,6 +39,7 @@ from bot.core.desktop_runtime import (
     is_desktop_session_auth_enabled,
 )
 from bot.core.umo_alias import build_umo_alias_map, serialize_umo_alias
+from bot.core.updater import get_update_repository
 from bot.core.utils.auth_password import (
     is_default_dashboard_password,
     is_md5_dashboard_password,
@@ -68,7 +69,8 @@ _PIP_USER_AGENT = "pip/24.3.1"
 # A real repository asset the dashboard downloads, large enough to produce a
 # meaningful throughput number without depending on the upstream project.
 _GITHUB_SPEED_TARGET_URL = (
-    "https://github.com/Alma1314/LKM-bot/raw/refs/heads/master/dashboard/pnpm-lock.yaml"
+    f"https://github.com/{get_update_repository()}"
+    "/raw/refs/heads/master/dashboard/pnpm-lock.yaml"
 )
 
 
@@ -710,7 +712,10 @@ class StatService:
 
     async def test_ghproxy_connection(self, proxy_url: str | None) -> dict:
         try:
-            target_url = "https://github.com/Alma1314/LKM-bot/raw/refs/heads/master/.python-version"
+            target_url = (
+                f"https://github.com/{get_update_repository()}"
+                "/raw/refs/heads/master/.python-version"
+            )
             # An empty proxy_url means "no acceleration", so GitHub is tested directly.
             normalized_proxy = (proxy_url or "").strip().rstrip("/")
             test_url = (

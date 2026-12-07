@@ -1,5 +1,7 @@
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
 
+from bot.core.updater import get_update_repository
+
 from ..register import register_provider_adapter
 from .openai_source import ProviderOpenAIOfficial
 
@@ -16,7 +18,7 @@ class ProviderOpenRouter(ProviderOpenAIOfficial):
         super().__init__(provider_config, provider_settings)
         # Reference to: https://openrouter.ai/docs/api/reference/overview#headers
         self.client._custom_headers["HTTP-Referer"] = (  # type: ignore
-            "https://github.com/Alma1314/LKM-bot"
+            f"https://github.com/{get_update_repository()}"
         )
         self.client._custom_headers["X-OpenRouter-Title"] = "LKMBot"  # type: ignore
         self.client._custom_headers["X-OpenRouter-Categories"] = (  # ty: ignore[invalid-assignment]  # SDK 私有属性运行时为 dict，桩件标注为只读 Mapping
