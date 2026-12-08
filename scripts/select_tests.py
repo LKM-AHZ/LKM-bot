@@ -35,7 +35,6 @@ _IGNORED_TOP_LEVEL_GLOBS = (
 
 _IGNORED_PREFIXES = (
     "changelogs/",
-    "dashboard/",
     ".github/ISSUE_TEMPLATE/",
     ".github/PULL_REQUEST_TEMPLATE",
 )
@@ -58,14 +57,6 @@ _CROSS_LAYER_TEST_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     ("docs/zh/use/command.md", ("tests/unit/test_conversation_restart.py",)),
     ("docs/en/use/command.md", ("tests/unit/test_conversation_restart.py",)),
-    (
-        "dashboard/src/i18n/locales/*/features/command.json",
-        ("tests/unit/test_conversation_restart.py",),
-    ),
-    (
-        "dashboard/src/i18n/locales/*/features/config-metadata.json",
-        ("tests/unit/test_conversation_restart.py",),
-    ),
 )
 
 

@@ -45,7 +45,7 @@ pr-test-full:
 	./scripts/pr_test_env.sh --profile full
 
 pr-test-full-fast:
-	./scripts/pr_test_env.sh --profile full --skip-sync --no-dashboard
+	./scripts/pr_test_env.sh --profile full --skip-sync
 
 clean-temp-deployment:
 	@set -eu; \

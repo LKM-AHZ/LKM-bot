@@ -84,12 +84,10 @@ If everything goes well, you will see logs printed by LKMBot.
 If there are no errors, you will see LKMBot's startup logs (listen address and the generated initial dashboard password).
 
 > [!IMPORTANT]
-> **The panel is owned by this repository's `dashboard/` directory.** Build it with
-> `pnpm --dir dashboard install --frozen-lockfile` and `pnpm --dir dashboard build`.
-> The bot serves `bot/dashboard/dist/` on port 6185. The Dockerfile builds and bundles it
-> automatically; standalone images use `--build-arg BOT_BASE_PATH=/`, while the LKM stack
-> passes its configured `/bot` prefix. `--webui-dir` and `data/dist/` remain explicit overrides.
-> The former website-hosted panel now maps to the bot's own static server; no website checkout is needed.
+> **The admin panel source lives in the desktop client (`LKM-desktop/webf/bot-panel`).**
+> This repository only serves the API on port 6185. To use the panel in a browser, build the
+> static assets yourself and mount them with `--webui-dir` or `data/dist/`; without one the
+> server is API-only.
 
 > [!TIP]
 > If you are deploying LKMBot on a server, you need to replace `localhost` with your server's IP address.

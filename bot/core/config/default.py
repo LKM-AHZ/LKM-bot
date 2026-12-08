@@ -3440,7 +3440,7 @@ CONFIG_METADATA_2 = {
 Since v4.7.0, fields such as name, description, and hint support i18n.
 Their resources are stored in:
 
-- dashboard/src/i18n/locales/<locale>/features/config-metadata.json
+- LKM-desktop/webf/bot-panel/src/i18n/locales/<locale>/features/config-metadata.json
 
 When adding configuration fields here, update this file for every supported
 Dashboard locale.

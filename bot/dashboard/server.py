@@ -669,10 +669,12 @@ class BotDashboard:
 
         if self.data_path and (Path(self.data_path) / "index.html").is_file():
             webui_status = "WebUI is ready"
-        else:
+        elif self.data_path:
             webui_status = (
                 f"WebUI is NOT ready: static files are missing at {self.data_path}"
             )
+        else:
+            webui_status = "API only (admin panel ships with the desktop client)"
         parts = [f"\n ✨✨✨\n  LKMBot v{VERSION} {webui_status}\n\n"]
         parts.append(f"   ➜  Local: {scheme}://localhost:{port}\n")
         for ip in ip_addr:

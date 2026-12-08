@@ -83,10 +83,9 @@ python main.py
 如果没有报错，你会看到 LKMBot 打印出的启动日志（含监听地址与首启面板初始密码）。
 
 > [!IMPORTANT]
-> **面板源码位于本仓库的 `dashboard/`。** 安装依赖后运行 `pnpm --dir dashboard build`，
-> bot 会在 6185 服务 `bot/dashboard/dist/`。Dockerfile 自动构建并内置面板；独立部署镜像传
-> `--build-arg BOT_BASE_PATH=/`，LKM 全栈传其配置的 `/bot` 前缀。`--webui-dir` 和 `data/dist/`
-> 继续作为显式覆盖。原官网托管入口已改为 bot 自带静态服务，构建和运行不再需要官网仓库。
+> **管理面板源码位于桌面端的 `LKM-desktop/webf/bot-panel`。** 本仓库只提供 6185 上的 API；
+> 如需在浏览器里使用面板，可自行构建静态产物并通过 `--webui-dir` 或 `data/dist/` 显式挂载，
+> 不挂载时服务端仅提供 API。
 
 > [!TIP]
 > 如果你正在服务器上部署 LKMBot，需要将 `localhost` 替换为你的服务器 IP 地址。

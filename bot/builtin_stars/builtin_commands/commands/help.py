@@ -90,10 +90,10 @@ class HelpCommand:
             else translate("no_commands", locale)
         )
 
-        msg_parts = [
-            f"LKMBot v{VERSION}(WebUI: {dashboard_version})",
-            commands_section,
-        ]
+        header = f"LKMBot v{VERSION}"
+        if dashboard_version:
+            header += f"(WebUI: {dashboard_version})"
+        msg_parts = [header, commands_section]
         if notice:
             msg_parts.append(notice)
         msg = "\n".join(msg_parts)

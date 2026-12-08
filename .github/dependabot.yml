@@ -21,14 +21,6 @@ updates:
     open-pull-requests-limit: 5
 
   - package-ecosystem: npm
-    directory: /dashboard
-    groups:
-      dashboard-deps:
-        patterns: ["*"]
-    schedule:
-      interval: weekly
-
-  - package-ecosystem: npm
     directory: /docs
     groups:
       docs-deps:

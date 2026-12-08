@@ -81,9 +81,9 @@ def check_env() -> None:
 async def check_dashboard_files(webui_dir: str | None = None):
     """Resolve the optional static panel directory for startup.
 
-    The panel frontend is served by the website at ``/bot/``; this only resolves
-    an explicitly configured directory or a legacy ``data/dist`` copy so a
-    standalone deployment can still serve prebuilt files from the bot process.
+    The panel frontend ships with the desktop client; this only resolves an
+    explicitly configured directory or a ``data/dist`` drop-in for deployments
+    that still want the bot process to serve prebuilt static files.
 
     Args:
         webui_dir: Optional explicit WebUI directory path from CLI.
@@ -93,7 +93,9 @@ async def check_dashboard_files(webui_dir: str | None = None):
     """
     resolved_dist = resolve_dashboard_dist(webui_dir)
     if resolved_dist is None:
-        logger.info("No static panel files configured; /bot/ is served by the website.")
+        logger.info(
+            "No static panel files configured; the panel runs in the desktop client."
+        )
         return None
     logger.info("Serving static panel files from %s", resolved_dist)
     return str(resolved_dist)
@@ -111,9 +113,9 @@ async def main_async(webui_dir_arg: str | None, log_broker: LogBroker) -> None:
     webui_dir = await check_dashboard_files(webui_dir_arg)
     if webui_dir is None:
         logger.info(
-            "No static panel files are served by the bot process. The panel is "
-            "served by the website at /bot/; use --webui-dir only for a standalone "
-            "prebuilt panel."
+            "No static panel files are served by the bot process; the admin panel "
+            "runs in the desktop client. Use --webui-dir or data/dist only to serve "
+            "a prebuilt panel in a browser."
         )
 
     db = db_helper

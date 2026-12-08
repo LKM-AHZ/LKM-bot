@@ -13,13 +13,8 @@ uv sync
 uv run main.py        # WebUI on http://localhost:6185
 ```
 
-Dashboard (Vue 3 + Vite, **pnpm only**):
-
-```bash
-cd dashboard
-pnpm install          # first time only
-pnpm dev              # http://localhost:3000
-```
+The admin panel source lives in the desktop client (`LKM-desktop/webf/bot-panel`);
+this repository only serves its API and an optional external static build.
 
 Lint and format before every commit (CI runs both in check mode):
 
@@ -34,8 +29,6 @@ uv run ruff check .
 - Comments, log messages, and commit subjects: **English**.
 - Paths: use `pathlib.Path`; resolve data and temp directories through `bot.core.utils.path_utils`.
 - Version bumps: keep `[project].version` in `pyproject.toml` and `__version__` in `bot/__init__.py` in sync. `VERSION` in `bot/core/config/default.py` derives from `bot.__version__`.
-- Backend API, request/response schema, or OpenAPI changes: regenerate the client with `cd dashboard && pnpm generate:api`.
-- WebUI navigation, page structure, or label changes: update `docs/zh` and `docs/en` in the same PR. Details and the review checklist are in CONTRIBUTING.md → “Keep WebUI and documentation in sync”.
 - Do not extract a helper for a single call site: inline it unless it is reused in 3+ places or the function becomes unreadable. Do not add configuration switches or compatibility layers speculatively.
 - Public functions and methods use Google-style docstrings (`Args:`, `Returns:`, `Raises:`); do not restate the obvious.
 

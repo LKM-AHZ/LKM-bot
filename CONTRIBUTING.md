@@ -92,7 +92,7 @@ make pr-test-neo
 make pr-test-full
 ```
 
-如果只想快速重复执行（跳过依赖同步和 dashboard 构建）：
+如果只想快速重复执行（跳过依赖同步）：
 
 ```bash
 make pr-test-full-fast
@@ -112,7 +112,6 @@ uv run python scripts/prepare_release.py X.Y.Z
 
 ```bash
 uv run python scripts/prepare_release.py X.Y.Z --generate-api-client
-uv run python scripts/prepare_release.py X.Y.Z --dashboard-build
 uv run python scripts/prepare_release.py X.Y.Z --commit --push
 ```
 
@@ -224,7 +223,7 @@ For full validation, use:
 make pr-test-full
 ```
 
-For faster repeated runs (skip dependency sync and dashboard build), use:
+For faster repeated runs (skip dependency sync), use:
 
 ```bash
 make pr-test-full-fast
@@ -244,7 +243,6 @@ Use these flags when needed:
 
 ```bash
 uv run python scripts/prepare_release.py X.Y.Z --generate-api-client
-uv run python scripts/prepare_release.py X.Y.Z --dashboard-build
 uv run python scripts/prepare_release.py X.Y.Z --commit --push
 ```
 

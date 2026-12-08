@@ -1,7 +1,7 @@
 """Static panel asset discovery.
 
-The panel is built from this repository's dashboard directory. Explicit
-``--webui-dir`` and ``data/dist`` overrides take precedence over bundled assets.
+The bundled panel was moved to the desktop client; this module only resolves an
+explicit ``--webui-dir`` or a ``data/dist`` drop-in, if an operator mounts one.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def resolve_dashboard_dist(webui_dir: str | Path | None = None) -> Path | None:
 
     Returns:
         The explicit directory when it exists, otherwise a structurally usable
-        ``data/dist`` override, then bundled assets, otherwise None.
+        ``data/dist`` override, otherwise None.
     """
     explicit_dist = Path(webui_dir).absolute() if webui_dir else None
     if explicit_dist is not None and explicit_dist.exists():
@@ -55,9 +55,6 @@ def resolve_dashboard_dist(webui_dir: str | Path | None = None) -> Path | None:
             "Ignoring %s because index.html is missing.",
             user_dist,
         )
-    bundled = Path(__file__).resolve().parents[1] / "dashboard" / "dist"
-    if (bundled / "index.html").is_file():
-        return bundled
     return None
 
 
