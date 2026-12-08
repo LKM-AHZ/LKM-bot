@@ -14,6 +14,11 @@ Modes (``dashboard.auth_mode`` in the bot config):
 
 Only ``admin`` community accounts are accepted: the panel is a control plane (it can reconfigure
 platforms, install plugins, read logs), and the panel has no read-only role to grant others.
+
+Integrated deployments do **not** use this path: once ``LKM_BOT_SSO_PUBLIC_KEY(_FILE)`` is set,
+``create_dashboard_asgi_app`` closes the password/login/setup/desktop-session endpoints and only
+accepts tickets minted by LKM-service after it checked ``admin.bot_panel``. These modes remain for
+standalone panel deployments.
 """
 
 from __future__ import annotations

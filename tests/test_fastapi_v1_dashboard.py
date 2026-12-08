@@ -50,6 +50,7 @@ from bot.dashboard.services.plugin_service import (
 )
 from bot.dashboard.services.provider_config_service import ProviderConfigService
 from bot.dashboard.services.skills_service import SkillArchive, SkillsServiceError
+from bot.lkm.sso import SSO_PUBLIC_KEY_FILE_ENV
 
 JWT_SECRET = "fastapi-v1-test-secret-with-32-bytes"
 
@@ -1270,6 +1271,32 @@ async def test_v1_scope_dependencies_accept_dashboard_cookie(
     data = response.json()
     assert data["status"] == "ok"
     assert isinstance(data["data"]["bots"], list)
+
+
+@pytest.mark.asyncio
+async def test_v1_password_credential_endpoints_close_with_community_sso(
+    asgi_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Integrated deployments accept panel sessions only from backend SSO tickets."""
+    monkeypatch.setenv(SSO_PUBLIC_KEY_FILE_ENV, "/etc/lkm/jwt/jwt-public.pem")
+
+    login = await asgi_client.post(
+        "/api/v1/auth/login",
+        json={"username": "lkmbot", "password": "whatever"},
+    )
+    setup = await asgi_client.post("/api/v1/auth/setup", json={})
+    desktop = await asgi_client.post(
+        "/api/v1/auth/desktop-session",
+        headers={"X-LKMBot-Desktop-Session": "secret"},
+    )
+
+    assert login.status_code == 403
+    assert setup.status_code == 403
+    assert desktop.status_code == 403
+    # The SSO exchange remains reachable; without a ticket it fails closed.
+    sso = await asgi_client.get("/api/v1/auth/sso/token")
+    assert sso.status_code == 401
 
 
 @pytest.mark.asyncio

@@ -48,11 +48,22 @@ from bot.dashboard.services.update_service import (
     call_get_dashboard_version,
     call_pip_install,
 )
+from bot.lkm.sso import is_admin_sso_configured
 
 from .router import API_V1_PREFIX, build_api_router
 from .static_files import router as static_files_router
 
 CLEAR_SITE_DATA_HEADERS = {"Clear-Site-Data": '"cache"'}
+
+#: Credential-establishing endpoints that must not exist when the community backend
+#: owns panel identity. SSO ticket exchange (/auth/sso*) is the only remaining entrance.
+_SSO_ONLY_CLOSED_PATHS = frozenset(
+    {
+        f"{API_V1_PREFIX}/auth/login",
+        f"{API_V1_PREFIX}/auth/setup",
+        f"{API_V1_PREFIX}/auth/desktop-session",
+    }
+)
 
 
 def create_dashboard_asgi_app(
@@ -84,6 +95,25 @@ def create_dashboard_asgi_app(
         allow_credentials=False,
         max_age=600,
     )
+
+    @app.middleware("http")
+    async def admin_sso_only_auth(request: Request, call_next):
+        """Reject parallel credential systems once the community SSO is in charge.
+
+        The panel then establishes sessions only from a ticket minted by LKM-service
+        after it checked ``admin.bot_panel``. Disabling the endpoints rather than
+        hiding the login UI keeps a direct API call from bypassing that authorization.
+        """
+        if (
+            is_admin_sso_configured()
+            and request.url.path.rstrip("/") in _SSO_ONLY_CLOSED_PATHS
+        ):
+            return JSONResponse(
+                error("Panel login is delegated to the community admin console"),
+                status_code=403,
+            )
+        return await call_next(request)
+
     app.state.core_lifecycle = core_lifecycle
     app.state.db = db
     app.state.jwt_secret = jwt_secret

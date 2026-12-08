@@ -258,8 +258,9 @@ DEFAULT_CONFIG = {
         "password_change_required": False,
         "onboarding_pending": False,
         "jwt_secret": "",
-        # 登录凭据来源：local（面板密码，默认）| both（面板密码或社区管理员账号）|
-        # backend（仅社区管理员账号，AUTH 不可用即失败）。见 bot/lkm/account_auth.py。
+        # 独立面板的登录凭据来源：local（面板密码，默认）| both（面板密码或社区管理员账号）|
+        # backend（仅社区管理员账号）。接入社区 SSO（设置了 LKM_BOT_SSO_PUBLIC_KEY(_FILE)）后
+        # 密码登录/初始化/桌面会话入口整体关闭，此配置不再生效。见 bot/lkm/account_auth.py。
         "auth_mode": "local",
         "host": "0.0.0.0",
         "port": 6185,

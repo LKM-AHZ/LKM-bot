@@ -20,8 +20,9 @@ cookie；票据是显式的、短期的、一次性的换取凭据，且面板�
 - 票据经 iframe URL query 传递 → 响应带 ``Cache-Control: no-store`` 与 ``Referrer-Policy:
   no-referrer``，且 302 后的 Location 不含票据（不进历史/日志/Referer）；
 - ``next`` 走白名单（仅同前缀内的绝对路径），防开放重定向；
-- **fail-safe**：未配公钥 / 票据无效 / 重放 → 302 到面板登录页。SSO 不可用只退化为「手动登录
-  一次」，绝不退化为越权。
+- **fail-safe**：票据无效 / 重放 → 302 回面板。配置了公钥变量即进入管理员 SSO 模式，密码
+  登录/初始化/桌面会话同时关闭；公钥不可读时面板不可登录（fail-closed），**不会**退化成一个
+  可以绕过后台授权的手动登录入口。
 
 已知限制：``jti`` 表在进程内存里，故本端点假设面板**单副本**（compose 与 k8s 清单均如此）。
 扩多副本前必须换成共享存储（面板 DB 表），否则重放窗口会在多副本间打开。
@@ -86,6 +87,21 @@ _JTI_RETENTION_S = 120
 
 #: 已消费的 jti → 可清理时刻。单副本进程内存（见模块 docstring 已知限制）。
 _consumed_jti: dict[str, float] = {}
+
+
+def is_admin_sso_configured() -> bool:
+    """Whether this bot is deployed as part of the community (SSO-only panel logins).
+
+    A configured key source means the panel belongs to a community deployment: only
+    backend-minted admin tickets may open a panel session. The password login, first-run
+    setup, and desktop-session endpoints are closed (see ``create_dashboard_asgi_app``).
+    Presence of the variable is what counts, not readability of the file: an unreadable
+    key must fail closed instead of silently re-enabling a second credential system.
+    """
+    return bool(
+        os.environ.get(SSO_PUBLIC_KEY_ENV, "").strip()
+        or os.environ.get(SSO_PUBLIC_KEY_FILE_ENV, "").strip()
+    )
 
 
 def _load_sso_public_key() -> str | None:
