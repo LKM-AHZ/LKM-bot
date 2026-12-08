@@ -5345,3 +5345,27 @@ async def test_session_auth_rejects_scoped_asset_token(asgi_client, asgi_app):
         asgi_app.state.services.backups.prepare_download(
             filename="sample.zip", token=asset_token, jwt_secret=JWT_SECRET
         )
+
+
+@pytest.mark.asyncio
+async def test_embedded_panel_origin_can_use_bearer_api(asgi_client) -> None:
+    """内嵌面板（不透明源）可用 Bearer 调 API；CORS 不放开凭据，cookie 会话不跨源。"""
+    preflight = await asgi_client.options(
+        "/api/v1/plugins",
+        headers={
+            "Origin": "null",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == "*"
+    assert "authorization" in preflight.headers["access-control-allow-headers"].lower()
+
+    response = await asgi_client.get(
+        "/api/v1/plugins",
+        headers={**_jwt_headers(), "Origin": "null"},
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-credentials" not in response.headers

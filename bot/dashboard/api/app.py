@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
@@ -71,6 +72,18 @@ def create_dashboard_asgi_app(
     # Compress JS/CSS and other sizable responses; Starlette's GZipMiddleware
     # skips text/event-stream, so SSE endpoints are unaffected.
     app.add_middleware(GZipMiddleware, minimum_size=1024)
+    # 内嵌面板（webf 小程序）与 bot 不同源：API 只认 `Authorization: Bearer`
+    # （SSO cookie 是 HttpOnly，且 allow_credentials=False 不会被跨源发送），
+    # 因此放开任意源不会把 cookie 会话暴露给第三方页面；没有令牌的跨源请求依旧 401。
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["Content-Disposition"],
+        allow_credentials=False,
+        max_age=600,
+    )
     app.state.core_lifecycle = core_lifecycle
     app.state.db = db
     app.state.jwt_secret = jwt_secret

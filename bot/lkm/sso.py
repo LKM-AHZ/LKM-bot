@@ -36,7 +36,7 @@ from typing import Any
 
 import jwt
 from fastapi import APIRouter, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from bot.lkm.base_path import dashboard_base_path
 
@@ -148,22 +148,27 @@ def _login_redirect() -> RedirectResponse:
     return _redirect(f"{dashboard_base_path()}/#/auth/login")
 
 
-@router.get("/auth/sso", include_in_schema=False)
-async def sso_login(request: Request) -> RedirectResponse:
-    """用社区票据换面板会话：验签 → 一次性消费 → 签发面板 JWT → 302 进面板。"""
+def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
+    """验签并一次性消费票据，成功后签发面板 JWT。
+
+    Returns:
+        ``(token, username)``；票据缺失/无效/重放/未配公钥时返回 ``None``。
+
+    两种入口（浏览器 302 与内嵌面板 JSON）共用这一份校验与消费逻辑，
+    避免只加固其中一条路径。
+    """
     public_key = _load_sso_public_key()
     if public_key is None:
         _log().warning(
-            "SSO ticket presented but no public key configured (%s/%s); "
-            "falling back to the login page",
+            "SSO ticket presented but no public key configured (%s/%s)",
             SSO_PUBLIC_KEY_ENV,
             SSO_PUBLIC_KEY_FILE_ENV,
         )
-        return _login_redirect()
+        return None
 
     ticket = request.query_params.get("ticket", "").strip()
     if not ticket:
-        return _login_redirect()
+        return None
 
     try:
         payload = jwt.decode(
@@ -171,34 +176,45 @@ async def sso_login(request: Request) -> RedirectResponse:
             public_key,
             algorithms=["RS256"],
             audience=BOT_SSO_AUDIENCE,
-            # iss 校验（本次补齐）：无 issuer= 时 pyjwt 完全不看 iss，任何签得出同 aud 的
-            # 签发方都能换到面板会话。缺失/不符都抛 InvalidTokenError 的子类，落入下面的
-            # fail-safe 分支（302 登录页），不会变成 5xx。
+            # iss 校验：无 issuer= 时 pyjwt 完全不看 iss，任何签得出同 aud 的
+            # 签发方都能换到面板会话。缺失/不符都抛 InvalidTokenError 的子类。
             issuer=BOT_SSO_ISSUER,
         )
     except jwt.InvalidTokenError as exc:
         _log().warning("Rejected bot SSO ticket: %s", exc)
-        return _login_redirect()
+        return None
 
     if (
         payload.get("type") != BOT_SSO_TYPE
         or payload.get("account_level") != BOT_SSO_ACCOUNT_LEVEL
     ):
         _log().warning("Rejected bot SSO ticket: wrong type/account_level")
-        return _login_redirect()
+        return None
 
     jti = payload.get("jti")
     if not isinstance(jti, str) or not _consume_jti(jti, float(payload.get("exp", 0))):
         _log().warning("Rejected bot SSO ticket: missing or already consumed jti")
-        return _login_redirect()
+        return None
 
     # 惰性 import：依赖方向是 dashboard → lkm（``bot.dashboard.api.router`` 在模块级
     # import 本模块），顶层反向 import dashboard 会构成循环。
-    from bot.dashboard.api.auth import _set_dashboard_jwt_cookie, get_auth_service
+    from bot.dashboard.api.auth import get_auth_service
 
     service = get_auth_service(request)
     username = service.config["dashboard"]["username"]
-    token = service.generate_jwt(username, auth_source="sso")
+    return service.generate_jwt(username, auth_source="sso"), username
+
+
+@router.get("/auth/sso", include_in_schema=False)
+async def sso_login(request: Request) -> RedirectResponse:
+    """用社区票据换面板会话：验签 → 一次性消费 → 签发面板 JWT → 302 进面板。"""
+    exchanged = _exchange_sso_ticket(request)
+    if exchanged is None:
+        return _login_redirect()
+    token, username = exchanged
+
+    # 惰性 import（同上，避免循环依赖）。
+    from bot.dashboard.api.auth import _set_dashboard_jwt_cookie
 
     response = _redirect(
         f"{dashboard_base_path()}/#{_safe_next(request.query_params.get('next', ''))}"
@@ -206,3 +222,30 @@ async def sso_login(request: Request) -> RedirectResponse:
     _set_dashboard_jwt_cookie(request, response, token)
     _log().info("Bot dashboard session established via community SSO for %s", username)
     return response
+
+
+@router.get("/auth/sso/token", include_in_schema=False)
+async def sso_token(request: Request) -> JSONResponse:
+    """内嵌面板专用：同一张票据换面板 JWT，以 JSON 返回而不写 cookie。
+
+    桌面 / Web 客户端的 webf 容器与 bot 不同源，读不到 HttpOnly cookie；宿主
+    在服务端完成换票后把令牌交给面板进程。票据仍是一次性、60 秒有效。
+    """
+    headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+    exchanged = _exchange_sso_ticket(request)
+    if exchanged is None:
+        return JSONResponse(
+            {"status": "error", "message": "SSO ticket rejected", "data": None},
+            status_code=401,
+            headers=headers,
+        )
+    token, username = exchanged
+    _log().info("Bot dashboard session established for %s (embedded)", username)
+    return JSONResponse(
+        {
+            "status": "ok",
+            "message": "",
+            "data": {"token": token, "username": username},
+        },
+        headers=headers,
+    )

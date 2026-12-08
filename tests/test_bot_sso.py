@@ -374,6 +374,51 @@ async def test_sso_establishes_session_and_is_single_use(
 
 
 @pytest.mark.asyncio
+async def test_sso_token_endpoint_returns_json_without_cookie(
+    client: httpx.AsyncClient,
+    rsa_keys: tuple[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """内嵌面板换票：同一张票以 JSON 返回 JWT，不写 cookie；重放同样被拒。"""
+    private_pem, public_pem = rsa_keys
+    monkeypatch.setenv(auth_sso.SSO_PUBLIC_KEY_ENV, public_pem)
+    ticket = _ticket(private_pem)
+
+    resp = await client.get("/api/v1/auth/sso/token", params={"ticket": ticket})
+    assert resp.status_code == 200
+    assert resp.headers["cache-control"] == "no-store"
+    assert DASHBOARD_JWT_COOKIE_NAME not in resp.cookies
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["data"]["username"] == ADMIN_USERNAME
+    payload = jwt.decode(body["data"]["token"], JWT_SECRET, algorithms=["HS256"])
+    assert payload["username"] == ADMIN_USERNAME
+    assert payload["auth_source"] == "sso"
+
+    replay = await client.get("/api/v1/auth/sso/token", params={"ticket": ticket})
+    assert replay.status_code == 401
+    assert replay.json()["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_sso_token_endpoint_rejects_without_key_or_ticket(
+    client: httpx.AsyncClient,
+    rsa_keys: tuple[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """未配公钥 / 票缺失都只返回 401，不泄露校验细节，也不降级发放令牌。"""
+    private_pem, public_pem = rsa_keys
+    no_key = await client.get(
+        "/api/v1/auth/sso/token", params={"ticket": _ticket(private_pem)}
+    )
+    assert no_key.status_code == 401
+    monkeypatch.setenv(auth_sso.SSO_PUBLIC_KEY_ENV, public_pem)
+    missing = await client.get("/api/v1/auth/sso/token")
+    assert missing.status_code == 401
+    assert missing.json()["data"] is None
+
+
+@pytest.mark.asyncio
 async def test_sso_next_is_whitelisted(
     client: httpx.AsyncClient,
     rsa_keys: tuple[str, str],
