@@ -69,7 +69,7 @@ class _SubAgentExecutor(BaseFunctionToolExecutor):
                 cls._invoke(tool, run_context, event, tool_args),
                 timeout=timeout_seconds,
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             text = f"error: tool {tool.name} timed out after {timeout_seconds:.0f}s"
         except Exception as exc:
             text = f"error: {type(exc).__name__}: {exc}"

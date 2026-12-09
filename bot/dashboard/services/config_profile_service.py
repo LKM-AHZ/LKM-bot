@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from bot.core.bot_agent_runtime.computer import computer_client
@@ -63,7 +63,7 @@ class ConfigProfileService:
             effective UTC offset in minutes.
         """
         data = self.get_system_schema()
-        server_utc_time = datetime.now(timezone.utc)
+        server_utc_time = datetime.now(UTC)
         timezone_name = str(data["config"].get("timezone") or "").strip()
         if timezone_name:
             try:

@@ -8,8 +8,9 @@ every reply, or using a term the bot only half understands).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from functools import partial
-from typing import Any, Sequence
+from typing import Any
 
 from bot import logger
 from bot.life.common import (

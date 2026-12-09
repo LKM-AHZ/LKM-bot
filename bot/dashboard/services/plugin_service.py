@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -311,7 +311,7 @@ class PluginService:
         try:
             return datetime.fromtimestamp(
                 plugin_dir.stat().st_mtime,
-                timezone.utc,
+                UTC,
             ).isoformat()
         except OSError as exc:
             logger.warning(
@@ -463,7 +463,7 @@ class PluginService:
             "install_method": fallback_method,
             "repo": str(repo_url or plugin.repo or "").strip(),
             "download_url": str(download_url or "").strip(),
-            "installed_at": datetime.now(timezone.utc).isoformat(),
+            "installed_at": datetime.now(UTC).isoformat(),
         }
 
     async def persist_plugin_install_source(
@@ -931,7 +931,7 @@ class PluginService:
         record = records.get(plugin.root_dir_name)
         if not isinstance(record, dict):
             return
-        record["updated_at"] = datetime.now(timezone.utc).isoformat()
+        record["updated_at"] = datetime.now(UTC).isoformat()
         records[plugin.root_dir_name] = record
         await self.save_plugin_install_sources(records)
 

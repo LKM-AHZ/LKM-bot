@@ -14,8 +14,9 @@ from the status block.
 from __future__ import annotations
 
 import time
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
-from typing import Any, Awaitable, Callable, Sequence
+from typing import Any
 
 from bot import logger
 from bot.life.common import SessionScoped

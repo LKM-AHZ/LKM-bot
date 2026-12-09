@@ -2,12 +2,9 @@
 
 import asyncio
 from collections.abc import AsyncGenerator
-from typing import Generic, TypeVar
-
-TEvent = TypeVar("TEvent")
 
 
-class AgentEventStream(Generic[TEvent]):
+class AgentEventStream[TEvent]:
     """Expose nested async operations through one backpressured response stream.
 
     The producer resumes only after the consumer requests the next response.

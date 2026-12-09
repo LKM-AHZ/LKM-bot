@@ -1,6 +1,6 @@
 """Portable output values, independent of model messages and IM protocols."""
 
-from typing import Annotated, Literal, TypeAlias
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
@@ -29,7 +29,7 @@ class InlineMedia(OutputValue):
     mime_type: str
 
 
-MediaReference: TypeAlias = Annotated[
+type MediaReference = Annotated[
     PathMedia | URLMedia | InlineMedia, Field(discriminator="kind")
 ]
 
@@ -73,7 +73,7 @@ class ExtensionOutput(OutputValue):
     value: JsonValue
 
 
-OutputComponent: TypeAlias = Annotated[
+type OutputComponent = Annotated[
     PlainOutput
     | ReasoningOutput
     | ImageOutput

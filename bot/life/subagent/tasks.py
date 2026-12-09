@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from bot import logger
 from bot.life.subagent.models import SubAgentOutcome, SubAgentTask
@@ -103,7 +103,7 @@ class SubAgentTaskManager:
             task.status = "stopped"
             task.finished_at = time.time()
             raise
-        except asyncio.TimeoutError:
+        except TimeoutError:
             task.status = "failed"
             task.error = f"timeout after {self.timeout_seconds:.0f}s"
         except Exception as exc:

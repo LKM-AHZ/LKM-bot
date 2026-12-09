@@ -4,7 +4,7 @@ import contextvars
 from collections.abc import Callable, KeysView
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Generic, TypeVar, cast, overload
+from typing import Any, TypeVar, cast, overload
 
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
@@ -14,12 +14,11 @@ from starlette.responses import StreamingResponse
 
 from bot.core.utils.upload import save_upload_stream
 
-ValueT = TypeVar("ValueT")
 DefaultT = TypeVar("DefaultT")
 ConvertedT = TypeVar("ConvertedT")
 
 
-class PluginMultiDict(Generic[ValueT]):
+class PluginMultiDict[ValueT]:
     """Dictionary-like request values that preserves duplicate keys."""
 
     def __init__(self, pairs: list[tuple[str, ValueT]]) -> None:

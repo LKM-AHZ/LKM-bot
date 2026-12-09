@@ -4,7 +4,7 @@ import enum
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, Any
 
 from deprecated import deprecated
 
@@ -80,10 +80,10 @@ class DecisionScoreQuestion:
     criteria: list[str]
 
 
-DecisionQuestion: TypeAlias = (
+type DecisionQuestion = (
     DecisionChoiceQuestion | DecisionBooleanQuestion | DecisionScoreQuestion
 )
-DecisionState: TypeAlias = str | list[Any] | dict[str, Any]
+type DecisionState = str | list[Any] | dict[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,9 +131,7 @@ class DecisionScoreAnswer:
     confidence: float
 
 
-DecisionAnswer: TypeAlias = (
-    DecisionChoiceAnswer | DecisionBooleanAnswer | DecisionScoreAnswer
-)
+type DecisionAnswer = DecisionChoiceAnswer | DecisionBooleanAnswer | DecisionScoreAnswer
 
 
 class DecisionError(RuntimeError):

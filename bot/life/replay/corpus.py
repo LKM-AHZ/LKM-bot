@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from bot.life.common import iter_jsonl, to_unix_seconds
 from bot.life.replay.metrics import percentile

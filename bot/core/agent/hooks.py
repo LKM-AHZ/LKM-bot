@@ -1,14 +1,12 @@
-from typing import Generic
-
 import mcp
 
 from bot.core.agent.tool import FunctionTool
 from bot.core.provider.entities import LLMResponse
 
-from .run_context import ContextWrapper, TContext
+from .run_context import ContextWrapper
 
 
-class BaseAgentRunHooks(Generic[TContext]):
+class BaseAgentRunHooks[TContext]:
     async def on_agent_begin(self, run_context: ContextWrapper[TContext]) -> None: ...
     async def on_llm_response(
         self,

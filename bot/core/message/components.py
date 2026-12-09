@@ -28,7 +28,7 @@ import os
 import sys
 import time
 import uuid
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from threading import Lock
 from typing import Any, Literal, TypeAlias
@@ -63,7 +63,7 @@ from bot.core.utils.io import download_file
 from bot.core.utils.media_utils import MediaResolver, file_uri_to_path, is_file_uri
 
 
-class ComponentType(str, Enum):
+class ComponentType(StrEnum):
     # Basic Segment Types
     Plain = "Plain"  # plain text message
     Image = "Image"  # image
@@ -149,7 +149,9 @@ class Plain(BaseMessageComponent):
         return {"type": "text", "data": {"text": self.text}}
 
 
-JSONValue: TypeAlias = (
+# Keep TypeAlias (not a PEP 695 `type` statement): pydantic v1 models cannot
+# build fields whose annotation is a TypeAliasType.
+JSONValue: TypeAlias = (  # noqa: UP040
     StrictStr | StrictInt | StrictFloat | StrictBool | None | list[Any] | dict[str, Any]
 )
 
@@ -157,7 +159,7 @@ JSONValue: TypeAlias = (
 class Button(BaseMessageComponent):
     """A portable interactive button."""
 
-    class Style(str, Enum):
+    class Style(StrEnum):
         """Portable visual intent for a button."""
 
         DEFAULT = "default"

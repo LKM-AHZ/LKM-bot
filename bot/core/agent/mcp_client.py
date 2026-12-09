@@ -8,7 +8,7 @@ import re
 from contextlib import AsyncExitStack
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Generic
+from typing import Any
 
 import httpx
 from packaging.version import Version
@@ -25,7 +25,6 @@ from bot import logger
 from bot.core.agent.run_context import ContextWrapper
 from bot.core.utils.log_pipe import LogPipe
 
-from .run_context import TContext
 from .tool import FunctionTool
 
 _DEFAULT_STDIO_COMMAND_ALLOWLIST = frozenset(
@@ -870,7 +869,7 @@ class MCPClient:
         self.running_event.set()
 
 
-class MCPTool(FunctionTool, Generic[TContext]):
+class MCPTool[TContext](FunctionTool):
     """A function tool that calls an MCP service."""
 
     @staticmethod

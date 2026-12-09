@@ -8,8 +8,9 @@ of the session's send budget.
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from bot import logger
 from bot.core.message.components import Image

@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from bot import logger
 from bot.life.toolresult.store import ToolResultStore
@@ -161,7 +162,7 @@ async def run_condense(
             llm(CONDENSE_SYSTEM_PROMPT, task),
             timeout=max(0.1, float(timeout_seconds)),
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         logger.warning(
             "[life] tool-result condense timed out after %.0fs for %s",
             timeout_seconds,

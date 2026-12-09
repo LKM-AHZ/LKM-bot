@@ -1,4 +1,4 @@
-from typing import Generic, Literal
+from typing import Literal
 
 from pydantic import Field
 from pydantic.dataclasses import dataclass
@@ -9,7 +9,7 @@ from .tool import ToolSet
 
 
 @dataclass
-class ContextWrapper(Generic[TContext]):
+class ContextWrapper[TContext]:
     """A context for running an agent, which can be used to pass additional data or state."""
 
     context: TContext

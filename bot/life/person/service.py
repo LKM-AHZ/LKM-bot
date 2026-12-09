@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from bot import logger
 from bot.life.common import SessionScoped, resolve_chat_provider, umo_platform

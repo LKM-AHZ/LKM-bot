@@ -2,17 +2,17 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Annotated, Literal, TypeAlias
 
 from pydantic import Field, JsonValue
 
 from .output import OutputComponent, OutputValue, PlainOutput
 
-JsonObject: TypeAlias = dict[str, JsonValue]
+type JsonObject = dict[str, JsonValue]
 
 
-class TurnStatus(str, Enum):
+class TurnStatus(StrEnum):
     COMPLETED = "completed"
     CANCELLED = "cancelled"
     FAILED = "failed"
@@ -237,7 +237,9 @@ class TurnFinished(OutputValue):
     result: TurnResult
 
 
-RunnerEventPayload: TypeAlias = Annotated[
+# Keep TypeAlias (not a PEP 695 `type` statement): ty 0.0.70 stops narrowing this
+# discriminated union once it is a TypeAliasType, breaking `resp.type` checks.
+RunnerEventPayload: TypeAlias = Annotated[  # noqa: UP040
     TextDelta
     | ReasoningDelta
     | MessageCompleted
@@ -250,7 +252,7 @@ RunnerEventPayload: TypeAlias = Annotated[
     | UsageUpdated,
     Field(discriminator="type"),
 ]
-RuntimeEventPayload: TypeAlias = Annotated[
+type RuntimeEventPayload = Annotated[
     TurnStarted
     | TurnPrepared
     | TextDelta

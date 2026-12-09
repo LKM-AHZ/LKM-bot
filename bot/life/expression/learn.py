@@ -15,7 +15,8 @@ The loop itself is shared with the jargon learner; only the extraction differs.
 from __future__ import annotations
 
 import re
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from bot.life.common import ArchiveLearner
 from bot.life.config import ExpressionConfig

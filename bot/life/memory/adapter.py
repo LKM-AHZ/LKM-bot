@@ -9,9 +9,10 @@ the built-in SQLite engine or by the upstream ``a_memorix`` engine.
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from bot import logger
 from bot.life.common import (

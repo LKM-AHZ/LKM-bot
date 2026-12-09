@@ -113,7 +113,7 @@ class SubprocessTransport:
                 process.terminate()
                 try:
                     await asyncio.wait_for(process.wait(), timeout=3)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     process.kill()
                     await process.wait()
         if self._stderr_task is not None:

@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Generator
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from bot.core.skills.skill_manager import SkillInfo
 
 
-class AgentRole(str, Enum):
+class AgentRole(StrEnum):
     """The currently supported caller roles."""
 
     MEMBER = "member"
@@ -94,7 +94,7 @@ def get_agent_permissions(
     return AgentPermissions.from_event(owner.event)
 
 
-class SessionState(str, Enum):
+class SessionState(StrEnum):
     """Observable execution state of a runtime-owned session."""
 
     IDLE = "idle"

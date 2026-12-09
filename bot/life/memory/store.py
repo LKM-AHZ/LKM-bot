@@ -16,7 +16,8 @@ import hashlib
 import math
 import re
 import time
-from typing import Any, Iterable, Sequence
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 import numpy as np
 from sqlalchemy import delete, desc, func, or_, select

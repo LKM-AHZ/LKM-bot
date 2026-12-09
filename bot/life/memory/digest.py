@@ -13,7 +13,8 @@ retrieval useful in an offline deployment.
 from __future__ import annotations
 
 import time
-from typing import Any, Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Any
 
 from bot import logger
 from bot.life.common import active_session_keys, parse_json_array

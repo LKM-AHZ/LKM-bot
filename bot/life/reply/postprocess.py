@@ -22,7 +22,8 @@ import asyncio
 import random
 import re
 from collections import deque
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from bot import logger
 from bot.core.message.components import Plain, Reply

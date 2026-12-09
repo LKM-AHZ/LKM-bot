@@ -2,7 +2,7 @@ import abc
 import asyncio
 import os
 from collections.abc import AsyncGenerator, Mapping
-from typing import Literal, TypeAlias, Union
+from typing import Literal
 
 from bot.core.agent.message import ContentPart, Message
 from bot.core.agent.tool import ToolSet
@@ -20,14 +20,14 @@ from bot.core.provider.headers import build_provider_headers
 from bot.core.provider.register import provider_cls_map
 from bot.core.utils.bot_path import get_bot_path
 
-Providers: TypeAlias = Union[
-    "Provider",
-    "STTProvider",
-    "TTSProvider",
-    "EmbeddingProvider",
-    "RerankProvider",
-    "DecisionProvider",
-]
+type Providers = (
+    Provider
+    | STTProvider
+    | TTSProvider
+    | EmbeddingProvider
+    | RerankProvider
+    | DecisionProvider
+)
 
 
 class AbstractProvider(abc.ABC):

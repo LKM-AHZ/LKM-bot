@@ -16,8 +16,9 @@ from __future__ import annotations
 import hashlib
 import importlib
 import importlib.util
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from bot import logger
 from bot.life.memory.embedding import EmbeddingClient

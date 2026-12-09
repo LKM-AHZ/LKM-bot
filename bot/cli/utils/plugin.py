@@ -1,7 +1,7 @@
 import shutil
 import tempfile
 import uuid
-from enum import Enum
+from enum import StrEnum
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -12,7 +12,7 @@ import httpx
 import yaml
 
 
-class PluginStatus(str, Enum):
+class PluginStatus(StrEnum):
     INSTALLED = "installed"
 
 

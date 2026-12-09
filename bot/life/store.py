@@ -10,7 +10,7 @@ so the same platform message is stored exactly once.
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, desc, func, select
@@ -321,16 +321,12 @@ class LifeStore:
             if since_ts:
                 query = query.where(
                     col(PlatformMessageHistory.created_at)
-                    > datetime.fromtimestamp(since_ts, timezone.utc).replace(
-                        tzinfo=None
-                    )
+                    > datetime.fromtimestamp(since_ts, UTC).replace(tzinfo=None)
                 )
             if until_ts:
                 query = query.where(
                     col(PlatformMessageHistory.created_at)
-                    <= datetime.fromtimestamp(until_ts, timezone.utc).replace(
-                        tzinfo=None
-                    )
+                    <= datetime.fromtimestamp(until_ts, UTC).replace(tzinfo=None)
                 )
             result = await session.execute(
                 query.order_by(col(PlatformMessageHistory.id))
@@ -367,9 +363,7 @@ class LifeStore:
             if since_ts:
                 query = query.where(
                     col(PlatformMessageHistory.created_at)
-                    >= datetime.fromtimestamp(since_ts, timezone.utc).replace(
-                        tzinfo=None
-                    )
+                    >= datetime.fromtimestamp(since_ts, UTC).replace(tzinfo=None)
                 )
             result = await session.execute(query)
             return [str(row[0]) for row in result.all()]
@@ -404,9 +398,7 @@ class LifeStore:
             if since_ts:
                 query = query.where(
                     col(PlatformMessageHistory.created_at)
-                    >= datetime.fromtimestamp(since_ts, timezone.utc).replace(
-                        tzinfo=None
-                    )
+                    >= datetime.fromtimestamp(since_ts, UTC).replace(tzinfo=None)
                 )
             result = await session.execute(query)
             rows = result.all()

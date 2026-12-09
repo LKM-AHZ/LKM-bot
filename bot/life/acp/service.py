@@ -70,7 +70,7 @@ class AcpService:
         async with self._lock:
             try:
                 answer = await self._ask_locked(session_key, text)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 self._counters["timeouts"] += 1
                 logger.warning("[life] ACP prompt timed out")
                 await self._reset()

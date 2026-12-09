@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import math
 import time
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from bot.life.config import ExpressionConfig
 from bot.life.expression.index import ExpressionIndex

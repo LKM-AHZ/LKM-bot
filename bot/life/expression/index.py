@@ -10,8 +10,9 @@ offline.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from bot import logger
 from bot.core.db.vec_db.faiss_impl.vec_db import FaissVecDB

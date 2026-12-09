@@ -14,7 +14,8 @@ sending stay in :mod:`bot.life.emoji.service`.
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 from pydantic import BaseModel, Field, field_validator

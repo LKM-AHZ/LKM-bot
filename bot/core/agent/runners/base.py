@@ -7,7 +7,6 @@ from bot.core.provider.entities import LLMResponse
 
 from ..events import RunnerEventPayload
 from ..response import AgentResponse
-from ..run_context import TContext
 
 
 class AgentState(Enum):
@@ -19,7 +18,7 @@ class AgentState(Enum):
     ERROR = auto()  # Error state
 
 
-class BaseAgentRunner(T.Generic[TContext]):
+class BaseAgentRunner[TContext]:
     @abc.abstractmethod
     async def reset(self, *args: T.Any, **kwargs: T.Any) -> None:
         """Reset the agent to its initial state.

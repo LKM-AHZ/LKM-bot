@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Literal, TypeAlias
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, model_validator
 
@@ -61,7 +61,7 @@ class FileInput(AttachmentInput):
     type: Literal["file"] = "file"
 
 
-InputComponent: TypeAlias = PlainInput | ImageInput | FileInput
+type InputComponent = PlainInput | ImageInput | FileInput
 
 
 def parse_input_content(messages: list[dict]) -> list[InputComponent]:
