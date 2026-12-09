@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import platform
 
-from bot.core import logger
 from bot.core.agent.tool import ToolSet
 from bot.core.bot_agent_runtime.context import (
     AgentContextWrapper,
@@ -161,15 +159,6 @@ def _apply_sandbox_tools(
         req.func_tool = ToolSet()
     runtime_prompt = ""
     booter = config.sandbox_cfg.get("booter", "shipyard_neo")
-    if booter == "shipyard":
-        ep = config.sandbox_cfg.get("shipyard_endpoint", "")
-        at = config.sandbox_cfg.get("shipyard_access_token", "")
-        if not ep or not at:
-            logger.error("Shipyard sandbox configuration is incomplete.")
-            return ""
-        os.environ["SHIPYARD_ENDPOINT"] = ep
-        os.environ["SHIPYARD_ACCESS_TOKEN"] = at
-
     req.func_tool.add_tool(ExecuteShellTool())
     req.func_tool.add_tool(PythonTool())
     req.func_tool.add_tool(FileUploadTool())

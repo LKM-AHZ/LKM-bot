@@ -30,17 +30,7 @@ sudo docker compose up -d
 
 Supports native Python code execution, Shell code execution, and other features.
 
-Deployment method:
-
-```bash
-git clone https://github.com/AstrBotDevs/AstrBot
-cd LKMBot
-# Modify the environment variable configuration in the compose-with-shipyard.yml file, such as Shipyard's access token, etc.
-docker compose -f compose-with-shipyard.yml up -d
-docker pull soulter/shipyard-ship:latest
-```
-
-For configuration and usage details, see the [Agent Sandbox Environment](../../use/bot-agent-sandbox.md) documentation.
+The sandbox runs as a separately deployed Shipyard Neo (Bay) service; see the [Agent Sandbox Environment](../../use/bot-agent-sandbox.md) documentation for deployment and configuration.
 :::
 
 

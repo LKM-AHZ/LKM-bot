@@ -590,8 +590,8 @@ async def get_booter(
             # Clean up old booter before rebuilding so sandbox resources
             # on Bay (containers, volumes, networks) are not leaked.
             # Only ShipyardNeoBooter supports delete_sandbox; other booters
-            # (local, boxlite, cua, etc.) are not backed by a remote sandbox
-            # manager and don't need it.
+            # (local, cua, etc.) are not backed by a remote sandbox manager
+            # and don't need it.
             try:
                 if booter_type == "shipyard_neo":
                     await booter.shutdown(delete_sandbox=True)
@@ -610,18 +610,7 @@ async def get_booter(
         logger.info(
             f"[Computer] Initializing booter: type={booter_type}, session={session_id}"
         )
-        if booter_type == "shipyard":
-            from .booters.shipyard import ShipyardBooter
-
-            ep = sandbox_cfg.get("shipyard_endpoint", "")
-            token = sandbox_cfg.get("shipyard_access_token", "")
-            ttl = sandbox_cfg.get("shipyard_ttl", 3600)
-            max_sessions = sandbox_cfg.get("shipyard_max_sessions", 10)
-
-            client = ShipyardBooter(
-                endpoint_url=ep, access_token=token, ttl=ttl, session_num=max_sessions
-            )
-        elif booter_type == "shipyard_neo":
+        if booter_type == "shipyard_neo":
             from .booters.shipyard_neo import ShipyardNeoBooter
 
             ep = sandbox_cfg.get("shipyard_neo_endpoint", "")
@@ -651,10 +640,6 @@ async def get_booter(
                 f"os_type={cua_kwargs['os_type']}, ttl={cua_kwargs['ttl']}"
             )
             client = CuaBooter(**cua_kwargs)
-        elif booter_type == "boxlite":
-            from .booters.boxlite import BoxliteBooter
-
-            client = BoxliteBooter()
         else:
             raise ValueError(f"Unknown booter type: {booter_type}")
 

@@ -174,7 +174,6 @@ Windows 10/11（含家庭版）支持本机隔离，可以在本机环境中让 
 
 - **Shipyard Neo**：目前推荐使用的沙箱环境驱动器。它由 Bay、Ship、Gull 三部分组成，分别负责控制面 API、Python/Shell/文件系统能力和浏览器自动化能力。
 - **CUA**：面向电脑使用（Computer Use）的沙盒运行时。它可以直接创建一个 Linux、macOS、Windows、Android 等不同类型的沙盒，并暴露 Shell、截图、鼠标、键盘、文件系统等接口。
-- **Shipyard**：旧版沙箱环境驱动器，仍然保留，供兼容旧部署方案时参考。它由 Bay、Ship 两部分组成，分别负责控制面 API 和 Python/Shell/文件系统能力。
 
 > [!TIP]
 > 第三方沙箱能力仍处于技术预览阶段。遇到问题可在 [GitHub](https://github.com/AstrBotDevs/AstrBot/issues) 提交 issue。
@@ -184,7 +183,7 @@ Windows 10/11（含家庭版）支持本机隔离，可以在本机环境中让 
 ### 启用沙盒环境 {#启用沙盒环境}
 
 1. 在 `配置文件 -> AI -> 能力 -> 使用电脑能力` 中，将“运行环境”设为“第三方沙箱环境”（`sandbox`）。
-2. 选择“沙箱环境驱动器”：Shipyard Neo、Shipyard 或 CUA。
+2. 选择“沙箱环境驱动器”：Shipyard Neo 或 CUA。
 3. **按下面对应驱动器的说明部署服务**，填写连接地址、令牌或镜像等配置。
 4. 点击页面右下角“保存”按钮，再测试是否可用。
 
@@ -584,72 +583,3 @@ CUA API Key = <your-cua-api-key>
 - 如果需要在 CUA sandbox 中打开浏览器或 GUI 程序，通常应使用 Shell 后台执行，例如显式传入 `background=true`，避免命令阻塞后续工具调用。
 - 直接把 sandbox 内的文件路径发送给用户通常不可行。应优先使用 LKMBot 的沙盒下载工具，将文件下载到 LKMBot 临时目录后再发送。
 - CUA 与 Shipyard Neo 的 workspace 语义不同。Shipyard Neo 固定使用 `/workspace`；CUA 的工作目录和文件路径取决于镜像与运行时。
-
-<span id="旧方案-shipyard"></span>
-
-### Shipyard（旧方案） {#shipyard}
-
-以下内容为旧版 `Shipyard` 驱动器的部署与配置说明，仍然保留，供兼容旧部署方案时参考。
-
-#### 使用 Docker Compose 部署 LKMBot 和 Shipyard
-
-如果您还没有部署 LKMBot，或者想更换为我们推荐的带沙盒环境的部署方式，推荐使用 Docker Compose 来部署 LKMBot，代码如下：
-
-```bash
-git clone https://github.com/AstrBotDevs/AstrBot
-cd LKMBot
-# 修改 compose-with-shipyard.yml 文件中的环境变量配置，例如 Shipyard 的 access token 等
-docker compose -f compose-with-shipyard.yml up -d
-docker pull soulter/shipyard-ship:latest
-```
-
-这会启动一个包含 LKMBot 主程序和沙盒环境的 Docker Compose 服务。
-
-#### 单独部署 Shipyard
-
-如果您已经部署了 LKMBot，但没有部署沙盒环境，可以单独部署 Shipyard。
-
-代码如下：
-
-```bash
-mkdir astrbot-shipyard
-cd astrbot-shipyard
-wget https://raw.githubusercontent.com/AstrBotDevs/shipyard/refs/heads/main/pkgs/bay/docker-compose.yml -O docker-compose.yml
-# Update the access token in docker-compose.yml
-docker compose -f docker-compose.yml up -d
-docker pull soulter/shipyard-ship:latest
-```
-
-部署成功后，上述命令会启动一个 Shipyard 服务，默认监听在 `http://<your-host>:8156`。
-
-> [!TIP]
-> 如果您使用 Docker 部署 LKMBot，您也可以修改上面的 Compose 文件，将 Shipyard 的网络与 LKMBot 放在同一个 Docker 网络中，这样就不需要暴露 Shipyard 的端口到宿主机。
-
-#### 配置 Shipyard（旧方案）
-
-如果您选择的是旧版 `Shipyard`，配置项如下：
-
-- `Shipyard API Endpoint`
-  - 如果您使用上述 Docker Compose 部署方式，填写 `http://shipyard:8156` 即可
-  - 如果您是单独部署的 Shipyard，请填写对应地址，例如 `http://<your-host>:8156`
-- `Shipyard Access Token`
-  - 请填写部署 Shipyard 时配置的访问令牌
-- `Shipyard Ship 存活时间(秒)`
-  - 定义每个沙箱环境实例的存活时间，默认值为 3600 秒（1 小时）
-- `Shipyard Ship 会话复用上限`
-  - 定义每个沙箱环境实例可以复用的最大会话数，默认值为 10
-
-#### 关于 `Shipyard Ship 存活时间(秒)`
-
-以下说明仅适用于旧版 `Shipyard`：
-
-沙箱环境实例的存活时间定义了每个实例在被销毁之前可以存在的最长时间，这个时间的设置需要根据您的使用场景以及资源来决定。
-
-- 新的会话加入已有的沙箱环境实例时，该实例会自动延长存活时间到这个会话请求的 TTL。
-- 当对沙箱环境实例执行操作后，该实例会自动延长存活时间到当前时间加上 TTL。
-
-#### 数据持久化 {#shipyard-persistence}
-
-Shipyard 会给每个会话分配一个工作目录，在 `/home/<会话唯一 ID>` 目录下。
-
-Shipyard 会自动将沙盒环境中的 /home 目录挂载到宿主机的 `${PWD}/data/shipyard/ship_mnt_data` 目录下，当沙盒环境实例被销毁后，如果某个会话继续请求调用沙箱，Shipyard 会重新创建一个新的沙盒环境实例，并将之前持久化的数据重新挂载进去，保证数据的连续性。

@@ -296,37 +296,31 @@ class TestGetBooterRebuild:
 
     @pytest.mark.asyncio
     async def test_stale_non_neo_booter_calls_plain_shutdown(self, monkeypatch):
-        """Non-neo booter (e.g. shipyard) → plain shutdown() without delete_sandbox."""
+        """Non-neo booter (e.g. cua) → plain shutdown() without delete_sandbox."""
         from bot.core.bot_agent_runtime.computer import computer_client
 
-        ctx = self._make_fake_context(booter_type="shipyard")
+        ctx = self._make_fake_context(booter_type="cua")
 
         stale = SimpleNamespace(shutdown=AsyncMock())
         stale.available = AsyncMock(return_value=False)
 
         monkeypatch.setitem(computer_client.session_booter, "session-1", stale)
 
-        # Patch ShipyardBooter entirely to skip its __init__ validation
-        class _FakeShipyardBooter:
+        # Patch CuaBooter entirely to skip its __init__ validation
+        class _FakeCuaBooter:
             def __init__(self, **kwargs):
                 pass
 
             async def boot(self, _sid):
-                self._sandbox = SimpleNamespace(  # type: ignore[assignment]
-                    refresh=AsyncMock(),
-                    status=SimpleNamespace(value="ready"),
-                )
-                self._shell = SimpleNamespace()  # type: ignore[assignment]
-                self._fs = SimpleNamespace()  # type: ignore[assignment]
-                self._python = SimpleNamespace()  # type: ignore[assignment]
+                pass
 
             async def shutdown(self, **kwargs):
                 pass
 
         with (
             patch(
-                "bot.core.bot_agent_runtime.computer.booters.shipyard.ShipyardBooter",
-                _FakeShipyardBooter,
+                "bot.core.bot_agent_runtime.computer.booters.cua.CuaBooter",
+                _FakeCuaBooter,
             ),
             patch(
                 "bot.core.bot_agent_runtime.computer.computer_client._sync_skills_to_sandbox",

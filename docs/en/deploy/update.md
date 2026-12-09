@@ -50,7 +50,7 @@ docker compose pull astrbot
 docker compose up -d astrbot
 ```
 
-Use the same Compose file and options as in the original deployment. For example, if you use `compose-with-shipyard.yml`, add `-f compose-with-shipyard.yml` after `docker compose` in both commands. If `image` is pinned to a version tag, change it to the target tag first.
+Use the same Compose file and options as in the original deployment. If you used a custom Compose file, pass the same `-f <file>` in both `docker compose` commands. If `image` is pinned to a version tag, change it to the target tag first.
 
 ### docker run
 

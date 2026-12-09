@@ -182,7 +182,6 @@ Third-party sandboxes are an optional LKMBot capability. They let the Agent exec
 
 - **Shipyard Neo**: The currently recommended driver. It consists of Bay, Ship, and Gull, providing the control-plane API, Python/Shell/filesystem capabilities, and browser automation, respectively.
 - **CUA**: A Computer Use sandbox runtime that can create Linux, macOS, Windows, Android, and other sandbox types and expose Shell, screenshot, mouse, keyboard, and filesystem interfaces.
-- **Shipyard**: The legacy driver, retained for compatibility with existing deployments. Bay provides the control-plane API, and Ship provides Python/Shell/filesystem capabilities.
 
 > [!TIP]
 > Third-party sandbox capabilities remain in technical preview. Report problems on [GitHub](https://github.com/AstrBotDevs/AstrBot/issues).
@@ -192,7 +191,7 @@ Third-party sandboxes are an optional LKMBot capability. They let the Agent exec
 ### Enabling the Sandbox Environment {#enabling-the-sandbox-environment}
 
 1. Open **Config → AI → Capabilities → Agent Computer Use** and set **Computer Use Runtime** to **Third-party sandbox** (`sandbox`).
-2. Choose **Shipyard Neo**, **Shipyard**, or **CUA** as the sandbox driver.
+2. Choose **Shipyard Neo** or **CUA** as the sandbox driver.
 3. **Deploy the service using the corresponding instructions below**, then configure its endpoint, token, or image settings.
 4. Click **Save** in the bottom-right corner of the page, then test whether the environment works.
 
@@ -591,70 +590,3 @@ CUA API Key = <your-cua-api-key>
 - To open a browser or GUI application in the sandbox, use Shell background execution where supported, for example `background=true`, to avoid blocking subsequent tool calls.
 - Sending a sandbox file path directly to the user usually does not work. Use LKMBot's sandbox download tool to download the file into LKMBot's temporary directory before sending it.
 - CUA and Shipyard Neo have different workspace semantics. Shipyard Neo uses a fixed `/workspace` root; CUA's working directory and paths depend on the image and runtime.
-
-<span id="legacy-option-shipyard"></span>
-
-### Shipyard (Legacy) {#shipyard}
-
-The following content describes the older `Shipyard` driver. It is kept for compatibility with existing legacy deployments.
-
-#### Deploying LKMBot and Shipyard with Docker Compose
-
-If you have not deployed LKMBot yet, or want to use the older recommended deployment method with sandbox support, you can still deploy LKMBot with Docker Compose using the following commands:
-
-```bash
-git clone https://github.com/AstrBotDevs/AstrBot
-cd LKMBot
-# Modify the environment variables in compose-with-shipyard.yml, such as the Shipyard access token
-docker compose -f compose-with-shipyard.yml up -d
-docker pull soulter/shipyard-ship:latest
-```
-
-This starts a Docker Compose stack containing the LKMBot main program and the sandbox environment.
-
-#### Deploying Shipyard Separately
-
-If LKMBot is already deployed but the sandbox environment is not, you can deploy Shipyard separately.
-
-```bash
-mkdir astrbot-shipyard
-cd astrbot-shipyard
-wget https://raw.githubusercontent.com/AstrBotDevs/shipyard/refs/heads/main/pkgs/bay/docker-compose.yml -O docker-compose.yml
-# Modify the environment variables in docker-compose.yml, such as the Shipyard access token
-docker compose -f docker-compose.yml up -d
-docker pull soulter/shipyard-ship:latest
-```
-
-After successful deployment, Shipyard listens on `http://<your-host>:8156` by default.
-
-> [!TIP]
-> If you deploy LKMBot with Docker, you can also place Shipyard on the same Docker network as LKMBot so you do not need to expose Shipyard's port to the host.
-
-#### Configuring Shipyard (Legacy)
-
-If you choose the legacy `Shipyard` driver, the relevant configuration items are:
-
-- `Shipyard API Endpoint`
-  - If you use the Docker Compose deployment above, set it to `http://shipyard:8156`
-  - If Shipyard is deployed separately, use the corresponding address, such as `http://<your-host>:8156`
-- `Shipyard Access Token`
-  - Fill in the access token you configured when deploying Shipyard
-- `Shipyard Ship Lifetime (seconds)`
-  - Defines the lifetime of each sandbox instance, default 3600 seconds (1 hour)
-- `Shipyard Ship Session Reuse Limit`
-  - Defines the maximum number of sessions that can reuse the same sandbox instance, default 10
-
-#### About `Shipyard Ship Lifetime (seconds)`
-
-The following explanation applies only to the legacy `Shipyard` driver:
-
-The lifetime of a sandbox instance defines the maximum amount of time that instance can exist before being destroyed. This value should be chosen according to your use case and available resources.
-
-- When a new session joins an existing sandbox instance, the instance automatically extends its lifetime to the TTL requested by that session
-- When an operation is performed on a sandbox instance, the instance automatically extends its lifetime to the current time plus TTL
-
-#### Data persistence {#shipyard-persistence}
-
-Shipyard allocates a working directory for each session under `/home/<unique session ID>`.
-
-Shipyard automatically mounts the `/home` directory from the sandbox environment to `${PWD}/data/shipyard/ship_mnt_data` on the host. When a sandbox instance is destroyed and a session later requests the sandbox again, Shipyard recreates a new instance and remounts the previously persisted data to preserve continuity.

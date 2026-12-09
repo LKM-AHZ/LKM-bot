@@ -50,7 +50,7 @@ docker compose pull astrbot
 docker compose up -d astrbot
 ```
 
-继续沿用部署时的 Compose 文件与选项。例如使用 `compose-with-shipyard.yml` 时，在两条命令的 `docker compose` 后都加上 `-f compose-with-shipyard.yml`。如果 `image` 使用固定版本标签，先改成目标版本标签。
+继续沿用部署时的 Compose 文件与选项。如果部署时使用了自定义 Compose 文件，在两条 `docker compose` 命令后同样传入对应的 `-f <文件>`。如果 `image` 使用固定版本标签，先改成目标版本标签。
 
 ### docker run
 

@@ -64,6 +64,6 @@ class ComputerBooter:
         """Check if the computer is available.
 
         Defaults to False to preserve the historical implicit ``None`` (falsy)
-        result; some booters such as BoxliteBooter rely on this default.
+        result for booters that do not probe availability.
         """
         return False

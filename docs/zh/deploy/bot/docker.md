@@ -30,17 +30,7 @@ sudo docker compose up -d
 
 支持原生的 Python 代码执行、Shell 代码执行等功能。
 
-部署方式如下：
-
-```bash
-git clone https://github.com/AstrBotDevs/AstrBot
-cd LKMBot
-# 修改 compose-with-shipyard.yml 文件中的环境变量配置，例如 Shipyard 的 access token 等
-docker compose -f compose-with-shipyard.yml up -d
-docker pull soulter/shipyard-ship:latest
-```
-
-配置和使用详见 [Agent 沙盒环境](../../use/bot-agent-sandbox.md) 文档。
+沙盒环境需要单独部署 Shipyard Neo（Bay），部署与配置详见 [Agent 沙盒环境](../../use/bot-agent-sandbox.md) 文档。
 :::
 
 ## 通过 Docker 部署

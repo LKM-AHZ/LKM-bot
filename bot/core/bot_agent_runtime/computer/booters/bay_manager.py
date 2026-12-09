@@ -1,8 +1,7 @@
 """Manage Bay container lifecycle for zero-config Shipyard Neo integration.
 
 When no Bay endpoint is configured, LKMBot can automatically start a Bay
-container using the Docker socket (like BoxliteBooter does for Ship
-containers).
+container using the Docker socket.
 """
 
 from __future__ import annotations
