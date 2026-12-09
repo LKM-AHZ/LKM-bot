@@ -35,10 +35,7 @@ body:
       label: 操作系统
       description: LKMBot 运行所在的操作系统。
       options:
-        - "Windows"
-        - "MacOS"
         - "Linux"
-        - "Other"
     validations:
       required: true
 
@@ -47,7 +44,7 @@ body:
       # 考虑到部署方式未来可能扩增，为了避免频繁修改表单，故此处使用 input 让用户自己填。
       label: 部署方式
       description: LKMBot 的部署方式。
-      placeholder: 例如 Docker、Windows Desktop。
+      placeholder: 例如 Docker、源码部署。
     validations:
       required: true
 

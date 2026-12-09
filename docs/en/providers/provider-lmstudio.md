@@ -26,8 +26,6 @@ Set `API Base URL` to `http://localhost:1234/v1`
 
 Set `API Key` to `lm-studio`
 
-> For users deploying LKMBot via Docker Desktop on Mac or Windows, set `API Base URL` to `http://host.docker.internal:1234/v1`.
->
 > For users deploying LKMBot via Docker on Linux, set `API Base URL` to `http://172.17.0.1:1234/v1`, or replace `172.17.0.1` with your server's public IP (make sure port 1234 is open on the host).
 
 If LM Studio itself is deployed in Docker, ensure port 1234 is mapped to the host.

@@ -67,35 +67,23 @@ class FontManager:
             candidates: list[tuple[str | Path, int]] = [
                 (data_dir / "font-mono.ttf", 0),
                 ("/usr/share/fonts/opentype/noto/NotoSansMonoCJK-Regular.ttc", 0),
-                ("C:/Windows/Fonts/msyh.ttc", 0),
-                ("/System/Library/Fonts/Hiragino Sans GB.ttc", 0),
-                ("/Library/Fonts/Arial Unicode.ttf", 0),
-                ("/System/Library/Fonts/SFNSMono.ttf", 0),
                 ("DejaVuSansMono.ttf", 0),
             ]
         elif bold:
             candidates = [
                 (data_dir / "font-bold.ttf", 0),
-                ("C:/Windows/Fonts/msyhbd.ttc", 0),
-                ("/System/Library/Fonts/Hiragino Sans GB.ttc", 2),
-                ("/System/Library/Fonts/PingFang.ttc", 1),
                 ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", 0),
                 ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.otf", 0),
                 ("NotoSansCJK-Bold.ttc", 0),
                 (data_dir / "font.ttf", 0),
-                ("/Library/Fonts/Arial Unicode.ttf", 0),
                 ("DejaVuSans-Bold.ttf", 0),
             ]
         else:
             candidates = [
                 (data_dir / "font.ttf", 0),
-                ("C:/Windows/Fonts/msyh.ttc", 0),
-                ("/System/Library/Fonts/Hiragino Sans GB.ttc", 0),
-                ("/System/Library/Fonts/PingFang.ttc", 0),
                 ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 0),
                 ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.otf", 0),
                 ("NotoSansCJK-Regular.ttc", 0),
-                ("/Library/Fonts/Arial Unicode.ttf", 0),
                 ("DejaVuSans.ttf", 0),
             ]
 

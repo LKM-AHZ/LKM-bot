@@ -1,7 +1,7 @@
 # Deploy LKMBot with Docker
 
 > [!WARNING]
-> Docker provides a convenient way to deploy LKMBot on Windows, Mac, and Linux.
+> Docker provides a convenient way to deploy LKMBot on Linux.
 >
 > This tutorial assumes you have Docker installed in your environment. If not, please refer to the [Docker official documentation](https://docs.docker.com/get-docker/) for installation.
 
@@ -51,54 +51,12 @@ sudo docker run -itd -p 6185:6185 -p 6199:6199 -v $PWD/data:/AstrBot/data -v /et
 >
 > (Thanks to DaoCloud ❤️)
 
-> No need to add sudo on Windows, same below
-> Sync Host Time on Windows (requires WSL2)
-
-```
--v \\wsl.localhost\(your-wsl-os)\etc\timezone:/etc/timezone:ro
--v \\wsl.localhost\(your-wsl-os)\etc\localtime:/etc/localtime:ro
-```
-
 View LKMBot logs with the following command:
 
 ```bash
 sudo docker logs -f bot
 ```
 
-
-## Deploy via Docker Desktop on Windows
-
-### For Windows CMD
-
-Set `TZ` to the standard IANA time zone format (Region/City). Use `Asia/Shanghai` for China.
-
-```bash
-docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "%cd%\data:/AstrBot/data" --name bot soulter/bot:latest
-```
-> [!TIP]
-> If your network environment is in mainland China, the above command will not pull properly. Please use the following command to pull the image:
->
-> ```bash
-> docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "%cd%\data:/AstrBot/data" --name bot m.daocloud.io/docker.io/soulter/bot:latest
-> ```
->
-> (Thanks to DaoCloud ❤️)
-
-### For PowerShell
-
-Set `TZ` to the standard IANA time zone format (Region/City). Use `Asia/Shanghai` for China.
-
-```powershell
-docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "${PWD}\data:/AstrBot/data" --name bot soulter/bot:latest
-```
-> [!TIP]
-> If your network environment is in mainland China, the above command will not pull properly. Please use the following command to pull the image:
->
-> ```powershell
-> docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "${PWD}\data:/AstrBot/data" --name bot m.daocloud.io/docker.io/soulter/bot:latest
-> ```
->
-> (Thanks to DaoCloud ❤️)
 
 ## 🎉 All Done
 
@@ -140,7 +98,6 @@ Set the HTTP proxy in the WebUI under `Settings → Network → Proxy & Dependen
 
 If the proxy runs on the host, or in another container with the port published to the host:
 
-- Mac / Windows (Docker Desktop): `http://host.docker.internal:7890`
 - Linux: `http://172.17.0.1:7890` (replace `172.17.0.1` with your docker0 gateway if it differs)
 
 If LKMBot and the proxy share a Docker network, use the proxy container name, for example `http://clash:7890`.

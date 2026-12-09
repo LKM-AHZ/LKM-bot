@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import html
-import os
 import re
 from dataclasses import dataclass
 from io import BytesIO
@@ -315,20 +314,12 @@ def _register_fonts(font_path: Path | None, source: str) -> tuple[str, str]:
                 )
         return "BotPDF", "BotPDF"
 
-    system_root = Path(os.environ.get("WINDIR", "C:/Windows"))
     candidates = (
-        Path("/System/Library/Fonts/STHeiti Medium.ttc"),
-        Path("/System/Library/Fonts/STHeiti Light.ttc"),
-        Path("/System/Library/Fonts/Hiragino Sans GB.ttc"),
-        Path("/Library/Fonts/Arial Unicode.ttf"),
         Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
         Path("/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf"),
         Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"),
         Path("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"),
         Path("/usr/share/fonts/truetype/arphic/uming.ttc"),
-        system_root / "Fonts" / "msyh.ttc",
-        system_root / "Fonts" / "simhei.ttf",
-        system_root / "Fonts" / "simsun.ttc",
     )
     for index, candidate in enumerate(candidates):
         if not candidate.is_file():

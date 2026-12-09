@@ -5,10 +5,9 @@ import importlib.metadata as importlib_metadata
 import logging
 import os
 import re
-import sys
 from contextlib import AsyncExitStack
 from datetime import timedelta
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from typing import Any, Generic
 
 import httpx
@@ -52,14 +51,6 @@ _DENIED_STDIO_COMMANDS = frozenset(
         "sh",
         "zsh",
         "fish",
-        "cmd",
-        "cmd.exe",
-        "powershell",
-        "powershell.exe",
-        "pwsh",
-        "pwsh.exe",
-        "osascript",
-        "open",
         "curl",
         "wget",
         "nc",
@@ -175,16 +166,7 @@ def _prepare_config(config: dict) -> dict:
 
 
 def _normalize_stdio_command_name(command: str) -> str:
-    command = command.strip()
-    if "\\" in command:
-        command_name = PureWindowsPath(command).name
-    else:
-        command_name = Path(command).name
-    command_name = command_name.lower()
-    for suffix in (".exe", ".cmd", ".bat"):
-        if command_name.endswith(suffix):
-            return command_name[: -len(suffix)]
-    return command_name
+    return Path(command.strip()).name.lower()
 
 
 def _get_stdio_command_allowlist() -> set[str]:
@@ -288,33 +270,6 @@ def validate_mcp_stdio_config(config: dict) -> None:
         isinstance(key, str) and isinstance(value, str) for key, value in env.items()
     ):
         raise ValueError("MCP stdio env keys and values must be strings.")
-
-
-def _prepare_stdio_env(config: dict) -> dict:
-    """Preserve Windows executable resolution for stdio subprocesses."""
-    if sys.platform != "win32":
-        return config
-    prepared = config.copy()
-    env = dict(prepared.get("env") or {})
-    env = _merge_environment_variables(env)
-    prepared["env"] = env
-    return prepared
-
-
-def _merge_environment_variables(env: dict) -> dict:
-    """合并环境变量，处理Windows不区分大小写的情况"""
-    merged = env.copy()
-
-    # 将用户环境变量转换为统一的大小写形式便于比较
-    user_keys_lower = {k.lower(): k for k in merged.keys()}
-
-    for sys_key, sys_value in os.environ.items():
-        sys_key_lower = sys_key.lower()
-        if sys_key_lower not in user_keys_lower:
-            # 使用系统环境变量中的原始大小写
-            merged[sys_key] = sys_value
-
-    return merged
 
 
 async def _quick_test_mcp_connection(config: dict) -> tuple[bool, str]:
@@ -717,7 +672,6 @@ class MCPClient:
 
         else:
             validate_mcp_stdio_config(cfg)
-            cfg = _prepare_stdio_env(cfg)
             server_params = mcp.StdioServerParameters(
                 **cfg,
             )

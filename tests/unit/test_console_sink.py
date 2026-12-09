@@ -11,7 +11,6 @@ import textwrap
 import threading
 import time
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -222,39 +221,6 @@ def test_console_preserves_encoding_error_policy(errors):
         finally:
             sink.close()
 
-
-@pytest.mark.parametrize(
-    ("native_ansi", "tty"), [(True, True), (False, True), (False, False)]
-)
-def test_windows_console_adaptation(monkeypatch, native_ansi, tty):
-    """Enable VT, convert legacy console colors, and preserve pipe colors."""
-    colorama = pytest.importorskip("colorama.ansitowin32")
-    monkeypatch.setattr(colorama, "os", SimpleNamespace(name="nt", environ={}))
-    monkeypatch.setattr(colorama, "winapi_test", lambda: True)
-    enable_vt = MagicMock(return_value=native_ansi)
-    monkeypatch.setattr(colorama, "enable_vt_processing", enable_vt)
-    monkeypatch.setattr(colorama, "winterm", None)
-
-    class Console(io.StringIO):
-        def fileno(self):
-            return 17
-
-        def isatty(self):
-            return tty
-
-    stream = Console()
-    monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setattr(sys, "__stdout__", stream)
-    sink = BoundedConsoleSink(stream)
-    try:
-        sink.write("\x1b[32mgreen\x1b[0m\n")
-        assert sink.drain(timeout=1)
-        assert stream.getvalue() == (
-            "green\n" if tty and not native_ansi else "\x1b[32mgreen\x1b[0m\n"
-        )
-        enable_vt.assert_called_once_with(17)
-    finally:
-        sink.close()
 
 
 def test_regular_close_keeps_standard_streams(monkeypatch):

@@ -1,7 +1,7 @@
 # 使用 Docker 部署 LKMBot
 
 > [!WARNING]
-> 通过 Docker 可以方便地将 LKMBot 部署到 Windows, Mac, Linux 上。
+> 通过 Docker 可以方便地将 LKMBot 部署到 Linux 上。
 >
 > 以下教程默认您的环境已安装 Docker。如果没有安装，请参考 [Docker 官方文档](https://docs.docker.com/get-docker/) 进行安装。
 
@@ -49,58 +49,12 @@ sudo docker run -itd -p 6185:6185 -p 6199:6199 -v $PWD/data:/AstrBot/data -v /et
 > ```
 >
 > (感谢 DaoCloud ❤️)
-> 
-> Windows 下不需要加 sudo，下同
->
-Windows 同步 Host Time（需要WSL2）
-
-```
--v \\wsl.localhost\(your-wsl-os)\etc\timezone:/etc/timezone:ro
--v \\wsl.localhost\(your-wsl-os)\etc\localtime:/etc/localtime:ro
-```
 
 通过以下命令查看 LKMBot 的日志：
 
 ```bash
 sudo docker logs -f bot
 ```
-
-## 通过 Windows Docker Desktop 部署
-
-### 使用`Windows CMD`
-
-`TZ` 的值请设置为 **IANA 时区标准格式**（地区/城市），例如中国为 `Asia/Shanghai`
-
-```bash
-docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "%cd%\data:/AstrBot/data" --name bot soulter/bot:latest
-```
-> [!TIP]
-> 如果您的网络环境在中国大陆境内，上述命令将无法正常拉取。请使用以下命令拉取镜像：
->
-> ```bash
-> docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "%cd%\data:/AstrBot/data" --name bot m.daocloud.io/docker.io/soulter/bot:latest
-> ```
->
-> (感谢 DaoCloud ❤️)
-> 
-### 使用`PowerShell`
-
-`TZ` 的值请设置为 **IANA 时区标准格式**（地区/城市），例如中国为 `Asia/Shanghai`
-
-```powershell
-docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "${PWD}\data:/AstrBot/data" --name bot soulter/bot:latest
-```
-> [!TIP]
-> 如果您的网络环境在中国大陆境内，上述命令将无法正常拉取。请使用以下命令拉取镜像：
->
-> ```powershell
-> docker run -itd -p 6185:6185 -p 6199:6199 -e TZ=Asia/Shanghai -v "${PWD}\data:/AstrBot/data" --name bot m.daocloud.io/docker.io/soulter/bot:latest
-> ```
->
-> (感谢 DaoCloud ❤️)
-> 
-
-
 
 ## 🎉 大功告成
 
@@ -142,7 +96,6 @@ LKMBot 的 HTTP 代理在 WebUI：`设置 → 网络 → 代理与依赖源 → 
 
 代理跑在宿主机、或另一个容器并把端口映射到宿主机时：
 
-- Mac / Windows（Docker Desktop）：`http://host.docker.internal:7890`
 - Linux：`http://172.17.0.1:7890`（把 `172.17.0.1` 换成本机 docker0 网关）
 
 LKMBot 与代理在同一 Docker 网络时，用容器名，例如 `http://clash:7890`。

@@ -15,7 +15,7 @@ from .base import ComputerBooter
 from .cua_defaults import CUA_CONFIG_KEYS, CUA_DEFAULT_CONFIG
 from .shipyard_search_file_util import search_files_via_shell
 
-_POSIX_OS_TYPES = {"linux", "darwin", "macos"}
+_POSIX_OS_TYPES = {"linux"}
 _CUA_SANDBOX_HEALTH_PROBE = "_bot_cua_ok_"
 
 _CUA_BACKGROUND_LAUNCHER = """

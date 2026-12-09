@@ -129,5 +129,3 @@ Set your custom endpoint in `api_base_url`.
 Install `ffmpeg` for voice input support.
 
 - Linux: `apt install ffmpeg`
-- Windows: download from [FFmpeg website](https://ffmpeg.org/download.html)
-- macOS: `brew install ffmpeg`

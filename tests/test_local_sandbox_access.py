@@ -20,18 +20,14 @@ from bot.core.bot_agent_runtime.computer.process_sandbox import (
     SandboxSpec,
     bubblewrap,
     create_process_sandbox,
-    seatbelt,
     unix,
 )
 from bot.core.bot_agent_runtime.tools.computer_tools import fs, python, shell
 from bot.dashboard.services import stat_service
 
 requires_local_sandbox = pytest.mark.skipif(
-    not (
-        (sys.platform.startswith("linux") and shutil.which("bwrap"))
-        or (sys.platform == "darwin" and Path("/usr/bin/sandbox-exec").exists())
-    ),
-    reason="Requires a supported Local process sandbox.",
+    not (sys.platform.startswith("linux") and shutil.which("bwrap")),
+    reason="Requires Linux and bubblewrap.",
 )
 
 
@@ -87,7 +83,7 @@ print("original process output")
 
 @requires_local_sandbox
 def test_runtime_probe_launches_native_sandbox(monkeypatch, tmp_path):
-    """Verify the dashboard startup check against each platform's real backend."""
+    """Verify the dashboard startup check against the Linux backend."""
     process_sandbox.get_process_sandbox_status.cache_clear()
     monkeypatch.setattr(process_sandbox, "get_bot_temp_path", lambda: str(tmp_path))
 
@@ -181,7 +177,7 @@ def test_local_sandbox_protects_venv_inside_writable_roots(
         base_prefix=sys.base_prefix,
         platform=sys.platform,
     )
-    for module in (bubblewrap, seatbelt, unix):
+    for module in (bubblewrap, unix):
         monkeypatch.setattr(module, "sys", runtime_sys)
     code = f"""
 import errno
@@ -292,8 +288,8 @@ else:
 
 
 @pytest.mark.skipif(
-    not sys.platform.startswith("linux") or not shutil.which("bwrap"),
-    reason="Requires Linux and bubblewrap.",
+    not shutil.which("bwrap"),
+    reason="Requires bubblewrap.",
 )
 @pytest.mark.parametrize("allow_network", [False, True])
 def test_bubblewrap_exposes_symlinked_dns_config_only_with_network(
@@ -336,7 +332,6 @@ print("resolver access verified")
     assert result.stdout.strip() == b"resolver access verified"
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Requires Unix paths.")
 def test_bubblewrap_includes_host_resolver_configuration(monkeypatch, tmp_path):
     """Include available host resolver and hosts files when network is enabled."""
     monkeypatch.setattr(bubblewrap.shutil, "which", lambda name: f"/usr/bin/{name}")
@@ -351,39 +346,6 @@ def test_bubblewrap_includes_host_resolver_configuration(monkeypatch, tmp_path):
                 command[index : index + 3] == ["--ro-bind", str(path), str(path)]
                 for index in range(len(command) - 2)
             )
-
-
-def test_seatbelt_grants_additional_roots_with_separate_write_access(
-    monkeypatch, tmp_path
-):
-    """Keep Skill roots read-only while permitting new temporary directories."""
-    monkeypatch.setattr(
-        seatbelt.shutil, "which", lambda name, **kwargs: f"/usr/bin/{name}"
-    )
-    skills = tmp_path / "skills"
-    skills.mkdir()
-    temporary = tmp_path / "temp"
-    missing = tmp_path / "missing-skill"
-    command = seatbelt.SeatbeltProcessSandbox().build_command(
-        [sys.executable, "-c", "pass"],
-        SandboxSpec(
-            workspace=tmp_path,
-            readable_roots=(skills, missing),
-            writable_roots=(temporary,),
-        ),
-    )
-    profile = command[command.index("-p") + 1]
-
-    for root, writable in ((skills, False), (temporary, True)):
-        definition = next(arg for arg in command if arg.endswith(f"={root.resolve()}"))
-        parameter = definition.split("=", 1)[0]
-        rule = next(line for line in profile.splitlines() if f'"{parameter}"' in line)
-        assert "file-read* file-map-executable" in rule
-        assert ("file-write*" in rule) is writable
-    assert temporary.is_dir()
-    assert not missing.exists()
-    assert not any(arg.endswith(f"={missing}") for arg in command)
-    assert "(deny network*)" in profile
 
 
 @requires_local_sandbox

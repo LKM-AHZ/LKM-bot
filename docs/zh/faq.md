@@ -109,13 +109,13 @@ bot password
 1. 停止 LKMBot。
 2. 删除 LKMBot 的 `data` 目录下的 `dist` 文件夹，即 `LKMBot/data/dist`。
 3. 重新启动 LKMBot。
-4. 访问管理面板后按 `Ctrl+Shift+R` 或 `Ctrl+F5`（macOS 用户请按 `Cmd+Shift+R`）强制刷新页面。
+4. 访问管理面板后按 `Ctrl+Shift+R` 或 `Ctrl+F5` 强制刷新页面。
 
 重启后，LKMBot 会重新加载或下载匹配当前版本的 WebUI 文件。
 
 ## LKMBot 使用相关
 
-### 如何让 LKMBot 控制我的 Mac / Windows / Linux 电脑？
+### 如何让 LKMBot 控制我的 Linux 电脑？
 
 1. 在 LKMBot WebUI 的 `配置文件` 中选择机器人使用的配置文件，进入 `AI → 能力 → 使用电脑能力`，将 `运行环境` 设为 `local`。此处需要使用 LKMBot 内置 AI。
 2. 在同一配置文件的 `访问控制 → 管理员 → 管理员 ID` 中添加你的用户 ID（可以通过 `/sid` 指令获取）。
@@ -129,8 +129,7 @@ bot password
 
 在家目录下的 `.bot` 目录下。
 
-- Windows: `C:\Users\你的用户名\.bot`
-- MacOS / Linux: `/Users/你的用户名/.bot` 或者 `/home/你的用户名/.bot`
+- Linux: `/home/你的用户名/.bot`
 
 ### 通过 LKMBot Launcher 安装的 LKMBot，data 目录在哪？
 
@@ -138,8 +137,7 @@ bot password
 
 如果是新版本的 LKMBot Launcher（可视化），data 目录在家目录下的 `.astrbot_launcher` 目录下。
 
-- Windows: `C:\Users\你的用户名\.astrbot_launcher`
-- MacOS / Linux: `/Users/你的用户名/.astrbot_launcher` 或者 `/home/你的用户名/.astrbot_launcher`
+- Linux: `/home/你的用户名/.astrbot_launcher`
 
 ### 机器人在群聊无法聊天
 

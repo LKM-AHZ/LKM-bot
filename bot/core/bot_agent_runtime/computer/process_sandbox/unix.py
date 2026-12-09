@@ -230,16 +230,9 @@ limits = [
     (resource.RLIMIT_FSIZE, {limits.file_size_bytes}),
     (resource.RLIMIT_NOFILE, {limits.open_files}),
     (resource.RLIMIT_CORE, 0),
+    (resource.RLIMIT_NPROC, {limits.processes}),
+    (resource.RLIMIT_AS, {limits.memory_bytes}),
 ]
-if sys.platform.startswith("linux"):
-    # macOS RLIMIT_NPROC counts every process owned by the host user, and its
-    # Python process starts above this virtual-address limit.
-    limits.extend(
-        (
-            (resource.RLIMIT_NPROC, {limits.processes}),
-            (resource.RLIMIT_AS, {limits.memory_bytes}),
-        )
-    )
 for kind, requested in limits:
     _, hard = resource.getrlimit(kind)
     value = requested if hard == resource.RLIM_INFINITY else min(requested, hard)

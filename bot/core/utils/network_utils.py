@@ -99,7 +99,7 @@ def create_proxy_client(
 
     Uses a hybrid SSL context that combines the system SSL certificate store
     with certifi as a fallback, ensuring compatibility across different
-    environments including Windows where the system store may be incomplete.
+    environments where the system store may be incomplete.
 
     Note: The caller is responsible for closing the client when done.
     Consider using the client as a context manager or calling aclose() explicitly.

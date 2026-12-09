@@ -39,7 +39,7 @@ class InitialLoader:
                 loop.add_signal_handler(signal.SIGTERM, main_task.cancel)
                 sigterm_installed = True
             except (NotImplementedError, RuntimeError):
-                # Windows event loops do not support add_signal_handler.
+                # Signal handlers require a loop owned by the main thread.
                 pass
 
         try:

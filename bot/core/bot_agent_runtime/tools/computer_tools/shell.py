@@ -1,5 +1,4 @@
 import json
-import os
 import shlex
 import uuid
 from dataclasses import dataclass, field
@@ -28,11 +27,8 @@ from .util import (
 )
 
 
-def _quote_redirect_path(path: str, *, local_runtime: bool) -> str:
-    if local_runtime and os.name == "nt":
-        escaped_path = path.replace('"', '""')
-    else:
-        escaped_path = path.replace("\\", "\\\\").replace('"', '\\"')
+def _quote_redirect_path(path: str) -> str:
+    escaped_path = path.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped_path}"'
 
 
@@ -49,9 +45,8 @@ def _redirect_background_stdout_command(
     command: str,
     *,
     output_path: str,
-    local_runtime: bool,
 ) -> str:
-    return f"({command}) > {_quote_redirect_path(output_path, local_runtime=local_runtime)} 2>&1"
+    return f"({command}) > {_quote_redirect_path(output_path)} 2>&1"
 
 
 @dataclass
@@ -64,7 +59,7 @@ class ExecuteShellTool(FunctionTool):
             "properties": {
                 "command": {
                     "type": "string",
-                    "description": "The shell command to execute in the current runtime shell (for example, PowerShell on Windows). Equal to 'cd {working_dir} && {your_command}'.",
+                    "description": "The shell command to execute in the current runtime shell. Equal to 'cd {working_dir} && {your_command}'.",
                 },
                 "background": {
                     "type": "boolean",
@@ -195,7 +190,6 @@ class ExecuteShellTool(FunctionTool):
                 command = _redirect_background_stdout_command(
                     command,
                     output_path=stdout_file,
-                    local_runtime=local_runtime,
                 )
 
             result = await sb.shell.exec(
@@ -223,8 +217,7 @@ class LocalExecuteShellTool(ExecuteShellTool):
     description: str = (
         "Execute a command in the shell. If it is still running after "
         "yield_time_ms, the tool returns a managed shell session ID. "
-        "Restricted calls run inside an operating-system sandbox. "
-        "On Windows, commands use PowerShell; restricted commands start on the Workspace: drive."
+        "Restricted calls run inside an operating-system sandbox."
     )
     parameters: dict = field(
         default_factory=lambda: {
@@ -484,6 +477,6 @@ def _is_self_detached_command(command: str) -> bool:
         return False
 
     first = tokens[0].lower()
-    if first in {"nohup", "setsid", "disown", "start", "start-process"}:
+    if first in {"nohup", "setsid", "disown"}:
         return True
     return tokens[-1] == "&"

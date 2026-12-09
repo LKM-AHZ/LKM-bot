@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from typing import TYPE_CHECKING
 
-from bot import logger
 from bot.core.agent.runtime import AgentInput, AgentRuntime, AgentSession, AgentTurn
 from bot.core.platform.agent_wakeup_event import AgentWakeupEvent
 
@@ -57,18 +55,6 @@ class BotAgentRuntime(AgentRuntime):
 
     async def initialize(self) -> None:
         """Initialize native execution environments before plugins can use them."""
-        if sys.platform == "win32" and any(
-            config.get("provider_settings", {}).get("computer_use_runtime") == "local"
-            for config in self.context.bot_config_mgr.confs.values()
-        ):
-            try:
-                from .computer.process_sandbox.windows_setup import (
-                    initialize_windows_sandbox,
-                )
-
-                await asyncio.to_thread(initialize_windows_sandbox)
-            except Exception as exc:
-                logger.warning(f"Windows Local sandbox is unavailable: {exc}")
 
     async def open_session(
         self,

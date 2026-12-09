@@ -108,13 +108,13 @@ Solution:
 1. Stop LKMBot.
 2. Delete the `dist` folder under LKMBot's `data` directory: `LKMBot/data/dist`.
 3. Restart LKMBot.
-4. Access the dashboard in your browser. Press `Ctrl+Shift+R` or `Ctrl+F5` (or `Cmd+Shift+R` on macOS) to force refresh the page.
+4. Access the dashboard in your browser. Press `Ctrl+Shift+R` or `Ctrl+F5` to force refresh the page.
 
 After restart, LKMBot will reload or download WebUI files that match the current version.
 
 ## Bot Core Related
 
-### How to Let LKMBot Control My Mac / Windows / Linux Computer?
+### How to Let LKMBot Control My Linux Computer?
 
 1. In the LKMBot WebUI, open `Config`, select the profile used by your bot, and go to `AI → Capabilities → Agent Computer Use`. Set `Computer Use Runtime` to `local`. This section requires the built-in LKMBot AI runner.
 2. In the same profile, go to `Access Control → Administrators → Administrator IDs` and add your user ID (available through the `/sid` command).

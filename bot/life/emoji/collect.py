@@ -240,8 +240,7 @@ class EmojiCollector:
         path: Path | None = None
         if reference.startswith("file://"):
             parsed = urlparse(reference)
-            # url2pathname turns "/C:/dir/a.png" into "C:\dir\a.png" on Windows
-            # and unquotes percent escapes; Path(parsed.path) breaks both.
+            # url2pathname unquotes percent escapes; Path(parsed.path) does not.
             raw = f"//{parsed.netloc}{parsed.path}" if parsed.netloc else parsed.path
             path = Path(url2pathname(raw))
         else:

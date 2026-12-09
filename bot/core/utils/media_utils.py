@@ -244,22 +244,11 @@ def file_uri_to_path(file_uri: MediaRefStr) -> str:
     netloc = parsed.netloc or ""
     path = parsed.path or ""
     if netloc and netloc.lower() != "localhost":
-        if len(netloc) == 2 and netloc[1] == ":" and netloc[0].isalpha():
-            return str(Path(url2pathname(f"{netloc}{path}")))
         return str(Path(url2pathname(f"//{netloc}{path}")))
 
     path = url2pathname(path)
-    # url2pathname keeps "/" on POSIX but converts it to "\" on Windows, so
-    # accept both prefixes before the drive colon.
-    if (
-        len(path) >= 4
-        and path[0] in ("/", "\\")
-        and path[2] == ":"
-        and path[1].isalpha()
-    ):
-        path = path[1:]
-    elif os.name != "nt" and path.startswith("//"):
-        # Older LKMBot builds generated file:////path for POSIX absolute paths.
+    if path.startswith("//"):
+        # Older LKMBot builds generated file:////path for absolute paths.
         path = "/" + path.lstrip("/")
     return str(Path(path))
 

@@ -4,7 +4,6 @@ import re
 import shutil
 import signal
 import subprocess
-import sys
 import tempfile
 import zipfile
 from copy import copy
@@ -171,8 +170,7 @@ class _PluginUpdater(_RepoZipUpdater):
             stderr=asyncio.subprocess.PIPE,
             env=process_env,
             # Give the clone its own session/process group so the timeout path can take
-            # down every helper it spawned in one signal. Windows ignores this and uses
-            # `taskkill /T` instead.
+            # down every helper it spawned in one signal.
             start_new_session=True,
         )
         try:
@@ -182,33 +180,10 @@ class _PluginUpdater(_RepoZipUpdater):
             )
         except TimeoutError as exc:
             # Take down the clone together with every helper it spawned. The clone leads
-            # its own session on POSIX, so its pid is also its process group id. Windows
-            # has no process group to signal, so `taskkill /T` has to walk the live tree
-            # while the clone is still alive: once the parent exits, its helpers are
-            # reparented and the tree can no longer be found. A nonzero exit code means
-            # `taskkill` gave up on part of the tree, so the tree is not proven dead yet
-            # and the single-process kill below is the only remaining guarantee.
+            # its own session, so its pid is also its process group id; the group kill
+            # also takes down git-remote-https and whatever credential helper it started.
             try:
-                if sys.platform == "win32":
-                    killer = await asyncio.create_subprocess_exec(
-                        "taskkill",
-                        "/T",
-                        "/F",
-                        "/PID",
-                        str(process.pid),
-                        stdout=asyncio.subprocess.DEVNULL,
-                        stderr=asyncio.subprocess.DEVNULL,
-                    )
-                    await asyncio.wait_for(
-                        killer.wait(),
-                        timeout=PLUGIN_GIT_CLONE_KILL_TIMEOUT_SECONDS,
-                    )
-                    if killer.returncode != 0:
-                        raise RuntimeError(f"taskkill exited with {killer.returncode}")
-                else:
-                    # The group kill also takes down git-remote-https and whatever
-                    # credential helper it started.
-                    os.killpg(process.pid, signal.SIGKILL)
+                os.killpg(process.pid, signal.SIGKILL)
             except Exception:
                 logger.warning(
                     "Failed to kill the git clone process tree; killing the clone "

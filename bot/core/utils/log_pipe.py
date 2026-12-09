@@ -10,9 +10,9 @@ class LogPipe(threading.Thread):
 
     Lines are decoded UTF-8 first, falling back to ``locale.getencoding`` with
     ``errors="replace"``: children do not share one stderr encoding (Node.js
-    writes UTF-8 on Windows regardless of locale, while a Python child below
-    3.15 without ``PYTHONUTF8`` logs in the host locale, which is the same
-    machine's locale). ``getencoding`` rather than ``getpreferredencoding``
+    writes UTF-8 regardless of locale, while a Python child below 3.15 without
+    ``PYTHONUTF8`` logs in the host locale, which is the same machine's locale).
+    ``getencoding`` rather than ``getpreferredencoding``
     keeps the fallback on the child's encoding even when the parent runs in
     UTF-8 mode. Undecodable bytes degrade to replacement characters, so a bad
     line can never kill the drain thread and deadlock the child on a full OS

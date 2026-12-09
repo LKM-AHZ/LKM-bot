@@ -12,7 +12,6 @@ import certifi
 import httpx
 import pytest
 
-from bot.core import process_restart
 from bot.core import updater as core_updater
 from bot.core.star.updater import _PluginUpdater
 from bot.core.updater import BotUpdater, UpdateProgress
@@ -84,63 +83,6 @@ class _FakeStatusErrorResponse:
             request=request,
             response=response,
         )
-
-
-def test_process_restart_spawns_new_console_on_windows(
-    monkeypatch: pytest.MonkeyPatch,
-):
-    popen_calls = []
-    exit_codes = []
-    execv_calls = []
-
-    def fake_popen(args, creationflags=0):
-        popen_calls.append((args, creationflags))
-        return SimpleNamespace(pid=1234)
-
-    def fake_exit(code):
-        exit_codes.append(code)
-        raise SystemExit(code)
-
-    def fake_execv(*args):
-        execv_calls.append(args)
-
-    monkeypatch.setattr(process_restart.os, "name", "nt")
-    monkeypatch.setattr(process_restart.sys, "frozen", False, raising=False)
-    monkeypatch.setattr(
-        process_restart.subprocess,
-        "CREATE_NEW_CONSOLE",
-        0x00000010,
-        raising=False,
-    )
-    monkeypatch.setattr(process_restart.subprocess, "Popen", fake_popen)
-    monkeypatch.setattr(process_restart.os, "_exit", fake_exit)
-    monkeypatch.setattr(process_restart.os, "execv", fake_execv)
-
-    with pytest.raises(SystemExit) as exc_info:
-        process_restart._exec_restart(
-            r"C:\Python312\python.exe",
-            [
-                r"C:\Python312\python.exe",
-                "main.py",
-                "--webui-dir",
-                r"C:\LKMBot WebUI\dist",
-            ],
-        )
-
-    assert exc_info.value.code == 0
-    assert popen_calls == [
-        (
-            [
-                r"C:\Python312\python.exe",
-                "main.py",
-                "--webui-dir",
-                r"C:\LKMBot WebUI\dist",
-            ],
-            process_restart.subprocess.CREATE_NEW_CONSOLE,
-        )
-    ]
-    assert exit_codes == [0]
-    assert execv_calls == []
 
 
 @dataclass

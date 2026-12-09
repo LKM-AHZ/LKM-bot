@@ -399,7 +399,6 @@ def collect_diagnostics(
             text=True,
             timeout=2,
             check=True,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         pass

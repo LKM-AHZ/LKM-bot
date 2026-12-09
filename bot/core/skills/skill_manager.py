@@ -191,33 +191,16 @@ def _parse_frontmatter_description(text: str) -> str:
 # Regex for sanitizing paths used in prompt examples — only allow
 # safe path characters to prevent prompt injection via crafted skill paths.
 _SAFE_PATH_RE = re.compile(r"[^\w./ ,()'\-]", re.UNICODE)
-_WINDOWS_DRIVE_PATH_RE = re.compile(r"^[A-Za-z]:(?:/|\\)")
-_WINDOWS_UNC_PATH_RE = re.compile(r"^(//|\\\\)[^/\\]+[/\\][^/\\]+")
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1F\x7F]")
-
-
-def _is_windows_prompt_path(path: str) -> bool:
-    if os.name != "nt":
-        return False
-    return bool(_WINDOWS_DRIVE_PATH_RE.match(path) or _WINDOWS_UNC_PATH_RE.match(path))
 
 
 def _sanitize_prompt_path_for_prompt(path: str) -> str:
     if not path:
         return ""
 
-    if _WINDOWS_DRIVE_PATH_RE.match(path) or _WINDOWS_UNC_PATH_RE.match(path):
-        path = path.replace("\\", "/")
-
-    drive_prefix = ""
-    if _WINDOWS_DRIVE_PATH_RE.match(path):
-        drive_prefix = path[:2]
-        path = path[2:]
-
     path = path.replace("`", "")
     path = _CONTROL_CHARS_RE.sub("", path)
-    sanitized = _SAFE_PATH_RE.sub("", path)
-    return f"{drive_prefix}{sanitized}"
+    return _SAFE_PATH_RE.sub("", path)
 
 
 def _sanitize_prompt_description(description: str) -> str:
@@ -236,15 +219,7 @@ def _sanitize_skill_display_name(name: str) -> str:
 def _build_skill_read_command_example(path: str) -> str:
     if path == "<skills_root>/<skill_name>/SKILL.md":
         return f"cat {path}"
-    if _is_windows_prompt_path(path):
-        # Prompt examples always use forward slashes regardless of the host
-        # OS (os.path.normpath would emit backslashes on Windows).
-        command = "type"
-        path_arg = '"' + path.replace("\\", "/") + '"'
-    else:
-        command = "cat"
-        path_arg = shlex.quote(path)
-    return f"{command} {path_arg}"
+    return f"cat {shlex.quote(path)}"
 
 
 def build_skills_prompt(skills: list[SkillInfo]) -> str:

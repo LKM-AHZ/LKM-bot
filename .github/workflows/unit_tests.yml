@@ -19,21 +19,12 @@ concurrency:
 
 jobs:
   unit-tests:
-    name: Run pytest suite (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Run pytest suite
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-
-    # Windows lane 已转正：最近一次 windows-latest 的每个 step 都是 success，
-    # 原先的 continue-on-error 只是把未来失败藏起来（job 仍显示绿）。
 
     defaults:
       run:
-        # Windows runners default to pwsh; use bash so the same steps and
-        # test script work on all three platforms.
         shell: bash
 
     steps:
@@ -53,13 +44,11 @@ jobs:
           python -m pip install "uv==0.12.12"
 
       - name: Install Linux sandbox dependency
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap
 
       - name: Enable and verify Linux sandbox execution
-        if: runner.os == 'Linux'
         run: |
           # Ubuntu's AppArmor policy blocks user-namespace capabilities by default.
           # Allow them on this ephemeral runner so the real sandbox tests can run.
@@ -72,23 +61,15 @@ jobs:
           fi
           bwrap --unshare-all --ro-bind / / /bin/true
 
-      - name: Verify macOS sandbox dependency
-        if: runner.os == 'macOS'
-        run: test -x /usr/bin/sandbox-exec
-
       - name: Run tests
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           chmod +x scripts/run_pytests_ci.sh
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            bash ./scripts/run_pytests_ci.sh ./tests --cov=bot --cov-report=xml
-          else
-            bash ./scripts/run_pytests_ci.sh ./tests
-          fi
+          bash ./scripts/run_pytests_ci.sh ./tests --cov=bot --cov-report=xml
 
       - name: Upload coverage
-        if: runner.os == 'Linux' && github.repository == 'AstrBotDevs/AstrBot'
+        if: github.repository == 'AstrBotDevs/AstrBot'
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

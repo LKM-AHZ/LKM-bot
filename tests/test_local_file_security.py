@@ -1,5 +1,4 @@
 import os
-import subprocess
 
 import pytest
 
@@ -87,14 +86,9 @@ def test_checked_descriptor_survives_parent_directory_replacement(tmp_path):
     target.write_text("checked file", encoding="utf-8")
     descriptor = open_file_in_allowed_roots(str(target), (workspace,), access="edit")
     with os.fdopen(descriptor, "r+", encoding="utf-8") as file_obj:
-        try:
-            checked.rename(workspace / "moved")
-        except PermissionError:
-            # Windows may pin the directory while a child is open.
-            assert os.name == "nt"
-        else:
-            checked.mkdir()
-            target.write_text("replacement", encoding="utf-8")
+        checked.rename(workspace / "moved")
+        checked.mkdir()
+        target.write_text("replacement", encoding="utf-8")
         assert file_obj.read() == "checked file"
         file_obj.seek(0)
         file_obj.write("updated file")
@@ -103,61 +97,6 @@ def test_checked_descriptor_survives_parent_directory_replacement(tmp_path):
         assert (workspace / "moved" / "file.txt").read_text(
             encoding="utf-8"
         ) == "updated file"
-
-
-@pytest.mark.skipif(os.name != "nt", reason="Requires Windows directory junctions.")
-@pytest.mark.parametrize("create", [False, True])
-def test_windows_workspace_open_rejects_directory_junctions(tmp_path, create):
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    secret = outside / "secret.txt"
-    secret.write_text("secret", encoding="utf-8")
-    junction = workspace / "junction"
-    subprocess.run(
-        ["cmd", "/c", "mklink", "/J", str(junction), str(outside)],
-        check=True,
-        capture_output=True,
-    )
-    try:
-        with pytest.raises(PermissionError):
-            open_file_in_allowed_roots(
-                str(junction / ("new.txt" if create else "secret.txt")),
-                (workspace,),
-                access="write",
-                create_parents=create,
-            )
-        assert secret.read_text(encoding="utf-8") == "secret"
-        assert not (outside / "new.txt").exists()
-    finally:
-        junction.rmdir()
-
-
-@pytest.mark.skipif(os.name != "nt", reason="Requires Windows native paths.")
-@pytest.mark.parametrize("ancestor", [False, True])
-def test_windows_workspace_open_rejects_junctions_at_or_above_root(tmp_path, ancestor):
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    directory = outside / "nested" if ancestor else outside
-    directory.mkdir(exist_ok=True)
-    secret = directory / "secret.txt"
-    secret.write_text("secret", encoding="utf-8")
-    junction = tmp_path / "junction"
-    subprocess.run(
-        ["cmd", "/c", "mklink", "/J", str(junction), str(outside)],
-        check=True,
-        capture_output=True,
-    )
-    workspace = junction / "nested" if ancestor else junction
-    try:
-        with pytest.raises(PermissionError, match="reparse point"):
-            open_file_in_allowed_roots(
-                str(workspace / "secret.txt"), (workspace,), access="write"
-            )
-        assert secret.read_text(encoding="utf-8") == "secret"
-    finally:
-        junction.rmdir()
 
 
 def test_workspace_file_creation_does_not_create_missing_trusted_root(tmp_path):
@@ -170,18 +109,6 @@ def test_workspace_file_creation_does_not_create_missing_trusted_root(tmp_path):
             create_parents=True,
         )
     assert not workspace.parent.exists()
-
-
-@pytest.mark.skipif(os.name != "nt", reason="Requires Windows native paths.")
-@pytest.mark.parametrize("name", ["file.txt:stream", "file.txt.", "file.txt "])
-def test_windows_workspace_open_rejects_alternate_streams_and_ambiguous_names(
-    tmp_path, name
-):
-    with pytest.raises(PermissionError, match="unsafe restricted Windows path"):
-        open_file_in_allowed_roots(
-            str(tmp_path / name), (tmp_path,), access="write", create_parents=True
-        )
-    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize("access", ["read", "write", "edit"])

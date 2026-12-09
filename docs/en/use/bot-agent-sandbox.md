@@ -6,7 +6,7 @@ LKMBot's built-in AI lets the Agent access a computer environment by executing c
 
 Agent Computer Use currently supports two runtime environments:
 
-- **Local environment**: LKMBot Agent executes code and file operations **directly in the environment running LKMBot**, accessing its files and commands. Using `Seatbelt` on macOS or `bubblewrap (bwrap)` on Linux, LKMBot can provide **restricted file access and code execution**, limiting file access scope and network permissions for different bot users to improve the security of the local environment.
+- **Local environment**: LKMBot Agent executes code and file operations **directly in the environment running LKMBot**, accessing its files and commands. Using `bubblewrap (bwrap)` on Linux, LKMBot can provide **restricted file access and code execution**, limiting file access scope and network permissions for different bot users to improve the security of the local environment.
 - **Third-party sandbox environment**: LKMBot Agent executes code and file operations in a **separate environment**, avoiding direct access to files and commands on the host or inside the LKMBot container. This separation can provide stronger isolation, with file access, networking, and isolation between users depending on the sandbox's capabilities and configuration. Third-party sandboxes usually require additional deployment and configuration, as well as more computing resources.
 
 Open **Config → AI → Capabilities → Agent Computer Use** and set **Computer Use Runtime** to **Local machine** or **Third-party sandbox**.
@@ -49,14 +49,14 @@ Enabling **Allow network during execution** permits network access during Shell/
 
 LKMBot provides `astrbot_file_read_tool`, `astrbot_file_write_tool`, `astrbot_file_edit_tool`, and `astrbot_grep_tool` for file reading, writing, editing, and content searching, respectively. When restricted code execution is enabled, the isolation backend also exposes the system tools, libraries, and Python runtime needed to execute code.
 
-New installations use the same default permissions on Windows, Linux, and macOS:
+New installations use these default permissions on Linux:
 
 | Role | Execute code | Network during execution | File access |
 | --- | --- | --- | --- |
 | Member | No | No | Workspace |
 | Administrator | Yes | Yes | Entire environment |
 
-These defaults do not require Local process isolation. Existing saved permissions are preserved, except for the [Windows upgrade migration](#local-windows).
+These defaults do not require Local process isolation. Existing saved permissions are preserved.
 
 The permission matrix applies these dependencies:
 
@@ -81,28 +81,6 @@ error: Local isolation unavailable. Shell execution was blocked. The saved execu
 The same rule applies to administrators and members. Role defaults apply only when a role has no saved policy; they never replace an incompatible saved policy.
 
 ![Restricted administrator execution disabled after an isolation probe failure](./images/config-local-permissions-isolation-unavailable-en.jpg)
-
-### macOS users {#local-macos}
-
-Seatbelt is macOS's built-in sandbox mechanism. LKMBot uses `/usr/bin/sandbox-exec` to invoke Seatbelt and restrict the Agent's file access scope and network permissions. macOS normally includes `/usr/bin/sandbox-exec`.
-
-1. On the Mac running LKMBot, check that the system tool exists:
-
-   ```bash
-   ls -l /usr/bin/sandbox-exec
-   ```
-
-2. Check whether the system permits launching it:
-
-   ```bash
-   /usr/bin/sandbox-exec -p '(version 1) (allow default)' /usr/bin/true
-   ```
-
-   Exit code `0` means this simple check passed. LKMBot also checks the actual workspace restrictions at startup.
-
-If the system does not provide the tool or its policies prevent using it, switch to a [third-party sandbox environment](#third-party-sandbox-environment).
-
-If LKMBot runs in Docker on a Mac, follow [Docker users](#local-docker) below. The host's Seatbelt is not used directly for processes inside a Linux container.
 
 ### Linux users {#local-linux}
 
@@ -155,33 +133,12 @@ Docker already provides container-level isolation. By default, LKMBot can access
 
 Installing bwrap is only one part of the setup. Enabling local isolation inside Docker is **relatively complex**, and **default Docker deployments may not allow it to start**, because host user namespace settings, seccomp, AppArmor, and container permissions also apply. For isolated execution, consider a [third-party sandbox environment](#third-party-sandbox-environment). If you still need local isolation inside the container, consult guidance for your container platform and configure policies such as seccomp to permit the user namespaces required by bwrap.
 
-### Windows users {#local-windows}
-
-Windows 10/11, including Home editions, supports local isolation for file access and code execution.
-
-1. Open **Config → AI → Capabilities → Agent Computer Use** and set **Computer Use Runtime** to **Local machine**.
-2. Under **Local Permission Policies**, select **Workspace** for the role that needs computer access.
-3. Check **Allow code execution** to let that role run code. Check **Allow execution network access** if the code needs network access. Leave execution unchecked if only file access is needed.
-4. Save the configuration and restart LKMBot. If Windows asks for permission during startup, select **Yes** to complete setup. Later startups usually need no further confirmation.
-
-![Windows workspace with networking disabled](/windows-sandbox/workspace-en.jpg)
-
-Select **Entire environment** to access files outside the workspace with the LKMBot account’s permissions. Execution networking is always enabled in this scope. Select **Workspace** to control execution network access.
-
-![Windows entire-environment networking explanation](/windows-sandbox/network-en.png)
-
-If you see a sandbox setup message or an **Inactive** badge, select the badge or expand **View diagnostic details** to see the cause. If you previously declined the Windows permission prompt, restart LKMBot and approve it to complete setup.
-
-![Windows sandbox initialization prompt](/windows-sandbox/setup-zh.jpg)
-
-On upgrade, a Windows member policy with file access, execution, and networking all disabled is migrated once to **Workspace** file access. This includes manually disabled policies. To keep file access disabled, select **Disabled** and save after upgrading; later restarts preserve that choice.
-
 ## Third-party sandbox environment {#third-party-sandbox-environment}
 
 Third-party sandboxes are an optional LKMBot capability. They let the Agent execute code and file operations in a **separate environment**, avoiding direct access to files and commands on the host or inside the LKMBot container. Supported sandbox drivers include:
 
 - **Shipyard Neo**: The currently recommended driver. It consists of Bay, Ship, and Gull, providing the control-plane API, Python/Shell/filesystem capabilities, and browser automation, respectively.
-- **CUA**: A Computer Use sandbox runtime that can create Linux, macOS, Windows, Android, and other sandbox types and expose Shell, screenshot, mouse, keyboard, and filesystem interfaces.
+- **CUA**: A Computer Use sandbox runtime that can create Linux sandboxes and expose Shell, screenshot, mouse, keyboard, and filesystem interfaces.
 
 > [!TIP]
 > Third-party sandbox capabilities remain in technical preview. Report problems on [GitHub](https://github.com/AstrBotDevs/AstrBot/issues).
@@ -512,7 +469,7 @@ The Agent can use the following tools in a CUA sandbox. Actual availability depe
 Choose CUA when you:
 
 - Need GUI automation, including desktop screenshots, mouse clicks, and keyboard input.
-- Need to test behavior across OS images, such as Linux, Windows, and Android.
+- Need to test behavior across Linux sandbox images.
 - Already have a local or cloud CUA runtime deployed.
 
 If you only need a reliable Python/Shell/filesystem sandbox without desktop GUI interaction, prefer Shipyard Neo. It fits LKMBot's workspace, Skills synchronization, and long-running usage more closely.
@@ -536,8 +493,6 @@ In the WebUI, open **Data & Logs → Logs**, click **Install Pip Package**, and 
 CUA also has requirements specific to its runtime:
 
 - Local Linux containers usually require Docker.
-- Local Linux/Windows VMs usually require QEMU or the corresponding CUA runtime.
-- macOS VMs usually require the CUA/Lume runtime.
 - Cloud CUA requires a CUA API key.
 
 See the [CUA documentation](https://cua.ai/docs) for host requirements, supported images, and local runtime installation.

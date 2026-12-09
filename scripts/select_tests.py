@@ -43,7 +43,6 @@ _IGNORED_EXACT = {
     ".github/FUNDING.yml",
     ".github/PROJECT_SYNC.md",
     "AGENTS.md",
-    "tests/install_script.Tests.ps1",
     "tests/test_sync_github_project.py",
     "tests/test_project_events.py",
 }

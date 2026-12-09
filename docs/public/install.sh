@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install LKMBot with uv on Linux / macOS / WSL. Compatible with Bash 3.2+.
+# Install LKMBot with uv on Linux. Compatible with Bash 3.2+.
 
 set -euo pipefail
 
@@ -267,8 +267,6 @@ install_uv() {
   platform="$(uname -s)"
   machine="$(uname -m)"
   case "$platform:$machine" in
-    Darwin:arm64|Darwin:aarch64) target='aarch64-apple-darwin' ;;
-    Darwin:x86_64) target='x86_64-apple-darwin' ;;
     Linux:x86_64|Linux:amd64) target='x86_64-unknown-linux-musl' ;;
     Linux:aarch64|Linux:arm64) target='aarch64-unknown-linux-musl' ;;
     Linux:i?86) target='i686-unknown-linux-musl' ;;

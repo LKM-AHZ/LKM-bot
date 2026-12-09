@@ -10,15 +10,6 @@ from pathlib import Path
 from bot.life.common import prune_oldest_files
 
 _UNSAFE = re.compile(r"[^\w.\-]+", re.UNICODE)
-# Windows reserved device names must not become file names.
-_RESERVED = {
-    "con",
-    "prn",
-    "aux",
-    "nul",
-    *(f"com{index}" for index in range(1, 10)),
-    *(f"lpt{index}" for index in range(1, 10)),
-}
 
 
 class FileStoreError(ValueError):
@@ -104,9 +95,6 @@ class FileStore:
         base = _UNSAFE.sub("_", base).strip(" ._")
         if not base or base in {".", ".."}:
             raise FileStoreError("file name is empty")
-        stem = base.split(".", 1)[0].lower()
-        if stem in _RESERVED:
-            raise FileStoreError("file name is reserved")
         return base[:120]
 
     def check_extension(self, name: str) -> None:

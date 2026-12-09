@@ -72,5 +72,3 @@ LKMBot supports custom endpoint via `api_base_url` for environments without stab
 Install `ffmpeg` for voice input support.
 
 - Linux: `apt install ffmpeg`
-- Windows: download from [FFmpeg website](https://ffmpeg.org/download.html)
-- macOS: `brew install ffmpeg`

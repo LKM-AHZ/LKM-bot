@@ -48,7 +48,7 @@ docker exec bot python -m pip install uv
 
 缺少 Node.js 时，源码部署可参考 [Node.js 下载说明](https://nodejs.org/en/download)。Docker 部署建议更新到包含所需依赖的镜像，或把依赖写入自己的 Dockerfile；手动安装到容器里的程序可能在重建容器后丢失。
 
-如果 LKMBot 找不到新安装的命令，重启 LKMBot 使其获取新的环境变量，或在 `command` 中填写可执行文件的绝对路径。Windows 路径在 JSON 中需要转义，例如 `C:\\tools\\node.exe`。
+如果 LKMBot 找不到新安装的命令，重启 LKMBot 使其获取新的环境变量，或在 `command` 中填写可执行文件的绝对路径。
 
 ## 添加第一个 MCP 服务器 {#安装-mcp-服务器}
 

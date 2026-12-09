@@ -1,8 +1,8 @@
 # Script Deployment
 
-LKMBot provides installation scripts for Linux, macOS, WSL, and Windows. The scripts install `uv`, LKMBot, and Python 3.12.
+LKMBot provides an installation script for Linux. The script installs `uv`, LKMBot, and Python 3.12.
 
-## Linux / macOS / WSL
+## Linux
 
 Interactive installation:
 
@@ -19,25 +19,6 @@ bash install.sh --language en-US --download-source official --non-interactive
 
 `--download-source` accepts `china`, `official`, or `custom`. The default language is English. If the source is omitted, Chinese uses the mainland China mirrors; English and Japanese use official sources.
 
-## Windows
-
-Run these commands in PowerShell 5.1 or PowerShell 7+.
-
-Interactive installation:
-
-```powershell
-irm https://docs.astrbot.app/install.ps1 | iex
-```
-
-Unattended installation:
-
-```powershell
-Invoke-WebRequest https://docs.astrbot.app/install.ps1 -OutFile install.ps1 -UseBasicParsing
-.\install.ps1 -Language en-US -DownloadSource official -NonInteractive
-```
-
-`-DownloadSource` accepts `china`, `official`, or `custom`. The default language is English. If the source is omitted, Chinese uses the mainland China mirrors; English and Japanese use official sources.
-
 The mainland China option also configures the USTC mirror for Python 3.12 and retries with the official Python source on failure. Existing Python mirror environment variables or explicit options take priority.
 
 ## After Installation
@@ -51,8 +32,6 @@ source ~/.bashrc
 source ~/.zshrc
 # Fish
 source ~/.config/fish/config.fish
-# PowerShell
-. $PROFILE
 ```
 
 Then run these commands manually:

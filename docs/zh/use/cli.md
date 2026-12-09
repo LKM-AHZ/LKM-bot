@@ -10,17 +10,9 @@ uv tool install git+https://github.com/Alma1314/LKM-bot.git --python 3.12
 
 `uv` 会生成 `lkmbot` 可执行文件，并把它放到 `PATH` 中。可以用下面的命令确认路径：
 
-::: code-group
-
-```bash [Linux / macOS]
+```bash
 which lkmbot
 ```
-
-```powershell [Windows]
-where.exe lkmbot
-```
-
-:::
 
 > [!TIP]
 > 下面的命令都需要在 LKMBot 工作目录中执行。

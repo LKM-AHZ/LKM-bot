@@ -10,7 +10,7 @@ You can download Ollama from [https://ollama.com](https://ollama.com/download).
 
 Choose the model you want to use at [https://ollama.com/search](https://ollama.com/search).
 
-In the terminal (PowerShell on Windows), enter `ollama pull <model_name>` to download the model.
+In the terminal, enter `ollama pull <model_name>` to download the model.
 
 model_name format: `<model_name>:<model_version>`. For example, `deepseek-r1:8b`.
 > The 8b parameter model requires at least 16GB of video memory (VRAM). Refer to other documentation for detailed information on configurations and parameter sizes.
@@ -29,7 +29,6 @@ Open **Config**, select the profile to use, and go to **AI → Model**. Set **Ch
 
 ::: tip
 
-For Mac/Windows users deploying LKMBot with Docker Desktop, enter `http://host.docker.internal:11434/v1` for the API Base URL.\
 For Linux users deploying LKMBot with Docker, enter `http://172.17.0.1:11434/v1` for the API Base URL, or replace `172.17.0.1` with your public IP address (ensure that port 11434 is allowed by the host system).\
 If Ollama is deployed using Docker, ensure that port 11434 is mapped to the host.
 

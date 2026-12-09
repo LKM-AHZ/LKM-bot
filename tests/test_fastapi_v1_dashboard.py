@@ -1139,7 +1139,6 @@ async def test_version_routes_return_startup_runtime_snapshot(
     from bot.core.bot_agent_runtime.computer import process_sandbox
 
     process_sandbox.get_process_sandbox_status.cache_clear()
-    monkeypatch.setattr(process_sandbox, "platform", platform)
     which = Mock(return_value=None if status == "missing" else "/usr/bin/bwrap")
     monkeypatch.setattr(stat_service, "platform", platform)
     monkeypatch.setattr(process_sandbox, "shutil", SimpleNamespace(which=which))
@@ -1205,7 +1204,7 @@ async def test_version_routes_return_startup_runtime_snapshot(
         assert "runtime" not in response.json()["data"]
 
     which.assert_called_once_with("bwrap")
-    assert platform.system.call_count == 2
+    platform.system.assert_called_once_with()
     platform.machine.assert_called_once_with()
     assert factory.call_count == (0 if status == "missing" else 1)
     process_sandbox.get_process_sandbox_status.cache_clear()
@@ -2077,11 +2076,8 @@ async def test_config_update_revokes_only_affected_shell_sessions(
 @pytest.mark.parametrize(
     ("system", "backend", "status", "reason"),
     [
-        ("windows", None, "unsupported", "windows"),
         ("linux", "bubblewrap", "missing", "bwrap"),
-        ("darwin", "seatbelt", "missing", "sandbox-exec"),
         ("linux", "bubblewrap", "unavailable", "setting up uid map: Permission denied"),
-        ("darwin", "seatbelt", "unavailable", "sandbox_apply: Operation not permitted"),
     ],
 )
 @pytest.mark.parametrize(
@@ -2153,7 +2149,7 @@ async def test_welcome_page_can_enable_local_computer_access_without_isolation(
     config["agent"] = {"runtime": "bot"}
     config["provider_settings"] = {
         "computer_use_runtime": "none",
-        "computer_use_local_permissions": get_local_permission_defaults("Linux"),
+        "computer_use_local_permissions": get_local_permission_defaults(),
     }
     payload = copy.deepcopy(config)
     payload["provider_settings"]["computer_use_runtime"] = "local"

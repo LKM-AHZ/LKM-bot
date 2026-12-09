@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from bot.core.agent.run_context import ContextWrapper
-from bot.core.bot_agent_runtime.computer import process_sandbox
 from bot.core.bot_agent_runtime.computer.booters import local
 from bot.core.bot_agent_runtime.tools.computer_tools import fs, python, shell, util
 from bot.core.bot_agent_runtime.tools.computer_tools.shipyard_neo.browser import (
@@ -25,7 +24,6 @@ from bot.core.config import default as config_defaults
 def available_local_sandbox(monkeypatch):
     """Test configured policies independently of the test host's isolation."""
     monkeypatch.setattr(util, "get_process_sandbox_status", lambda: {"status": "detected"})
-    monkeypatch.setattr(util, "sys", SimpleNamespace(platform="linux"))
 
 
 class _FakeBrowser:
@@ -126,12 +124,9 @@ def test_local_permission_policy_treats_unknown_roles_as_members():
     )
 
 
-@pytest.mark.parametrize("system", ["Windows", "Linux", "Darwin"])
 @pytest.mark.parametrize("role", ["member", "admin", "unexpected"])
 @pytest.mark.parametrize("permissions", [None, {}])
-def test_local_permission_policy_platform_defaults(
-    monkeypatch, system, role, permissions
-):
+def test_local_permission_policy_platform_defaults(monkeypatch, role, permissions):
     resolved = get_local_permission_policy(_make_local_run_context(role, permissions))
 
     assert resolved.allow_execution == (role == "admin")
@@ -173,7 +168,6 @@ def test_none_scope_disables_execution_and_network_for_only_the_selected_role(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("platform", ["linux", "darwin", "win32"])
 @pytest.mark.parametrize("role", ["member", "admin"])
 @pytest.mark.parametrize(
     ("tool", "kwargs"),
@@ -188,9 +182,8 @@ def test_none_scope_disables_execution_and_network_for_only_the_selected_role(
     ],
 )
 async def test_none_scope_denies_all_local_tools_before_accessing_resources(
-    monkeypatch, platform, role, tool, kwargs
+    monkeypatch, role, tool, kwargs
 ):
-    monkeypatch.setattr(process_sandbox, "sys", SimpleNamespace(platform=platform))
     booter = AsyncMock(side_effect=AssertionError("Denied tools must not get a booter"))
     workspace = AsyncMock(
         side_effect=AssertionError("Denied tools must not resolve a workspace")
@@ -225,21 +218,6 @@ async def test_none_scope_denies_all_local_tools_before_accessing_resources(
     local_booter.assert_not_called()
     workspace.assert_not_called()
     sandbox.assert_not_called()
-
-
-@pytest.mark.parametrize("role", ["member", "admin"])
-@pytest.mark.parametrize("allow_network", [False, True])
-def test_windows_host_execution_requires_network(monkeypatch, role, allow_network):
-    """Windows host execution cannot promise network isolation."""
-    monkeypatch.setattr(util, "sys", SimpleNamespace(platform="win32"))
-    context = _make_local_run_context(role, {
-        role: {"filesystem_scope": "host", "allow_execution": True, "allow_network": allow_network},
-    })
-    _, error = check_local_execution_permission(context, "Shell execution")
-    if allow_network:
-        assert error is None
-    else:
-        assert "workspace scope only" in error
 
 
 def test_local_permission_policy_denies_disabled_execution():
@@ -410,10 +388,6 @@ def test_unavailable_isolation_preserves_disabled_local_access(monkeypatch, role
     ("status", "detail", "recovery"),
     [
         ({"status": "missing", "backend": "bubblewrap"}, "bubblewrap is not installed", "Install bubblewrap"),
-        ({"status": "unsupported", "backend": None}, "not supported on this platform", "Run LKMBot in an environment that supports Local process isolation"),
-        ({"status": "unavailable", "backend": "seatbelt", "error": "SandboxTimeoutError"}, "seatbelt failed its startup probe: SandboxTimeoutError", "Restore macOS Seatbelt (`sandbox-exec`) availability"),
-        ({"status": "missing", "backend": "seatbelt"}, "seatbelt is not installed", "Restore macOS Seatbelt (`sandbox-exec`) availability"),
-        ({"status": "unavailable", "backend": "appcontainer", "error": "initialization has not run"}, "appcontainer failed its startup probe: initialization has not run", "Fix the appcontainer startup failure"),
         ({"status": "unavailable", "backend": "bubblewrap", "error": "Operation not permitted"}, "bubblewrap failed its startup probe: Operation not permitted", "Fix the bubblewrap startup failure"),
     ],
 )
@@ -517,7 +491,7 @@ async def test_default_execution_does_not_require_isolation(
     monkeypatch.setattr(util, "get_process_sandbox_status", lambda: {"status": status})
     sandbox_factory = Mock(side_effect=AssertionError("Fallback must not launch isolation"))
     monkeypatch.setattr(local, "create_process_sandbox", sandbox_factory)
-    context = _make_local_run_context(role, config_defaults.get_local_permission_defaults("Linux"))
+    context = _make_local_run_context(role, config_defaults.get_local_permission_defaults())
     settings = context.context.context.get_config("test")
     settings["admins_id"] = ["user-1"]
     context.context.context.get_config = lambda umo: settings

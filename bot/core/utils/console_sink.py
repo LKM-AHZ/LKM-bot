@@ -27,16 +27,6 @@ class BoundedConsoleSink:
         self._original_stream = stream
         self._stream = stream
         self.encoding = getattr(stream, "encoding", None)
-        if sys.platform == "win32" and (
-            stream is sys.__stdout__ or stream is sys.__stderr__
-        ):
-            from colorama import AnsiToWin32
-
-            # Prepare VT or legacy conversion for output on the writer thread.
-            # LogManager controls formatted colors using the stream's isatty().
-            converter = AnsiToWin32(stream, strip=False)
-            if converter.should_wrap():
-                self._stream = converter.stream
         self._queue: queue.Queue[str | None] = queue.Queue(maxsize=capacity)
         self._lock = threading.Lock()
         self._closed = False

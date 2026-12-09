@@ -208,8 +208,7 @@ def install_local_plugin(
                 target_path.symlink_to(source_path, target_is_directory=True)
             except OSError as e:
                 raise click.ClickException(
-                    f"Failed to create symlink for editable install: {e}. "
-                    "On Windows, you may need to run as Administrator or enable Developer Mode."
+                    f"Failed to create symlink for editable install: {e}."
                 ) from e
         else:
             _copy_local_plugin(source_path, plugins_dir, target_path)

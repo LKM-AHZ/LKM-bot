@@ -61,17 +61,10 @@ For users who want one-click 24-hour-online deployment and do not want to manage
 
 ### One-Click Deployment
 
-MacOS / Linux / Windows WSL:
+Linux:
 
 ```bash
 curl -fsSL https://docs.astrbot.app/install.sh | bash
-# For future upgrades, please use `uv tool upgrade bot --python 3.12`
-```
-
-Windows:
-
-```powershell
-irm https://docs.astrbot.app/install.ps1 | iex
 # For future upgrades, please use `uv tool upgrade bot --python 3.12`
 ```
 

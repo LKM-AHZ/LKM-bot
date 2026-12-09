@@ -1,5 +1,4 @@
 import asyncio
-import sys
 import time
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -44,13 +43,6 @@ def _make_service(db) -> StatService:
     [
         ("Linux", "x86_64", "/usr/bin/bwrap", "bubblewrap", "detected"),
         ("Linux", "aarch64", None, "bubblewrap", "missing"),
-        ("Darwin", "arm64", "/usr/bin/sandbox-exec", "seatbelt", "detected"),
-        ("Darwin", "x86_64", None, "seatbelt", "missing"),
-        ("Darwin", "arm64", "/opt/bin/sandbox-exec", "seatbelt", "missing"),
-        ("Windows", "AMD64", None, "appcontainer", "detected"),
-        ("Windows", "ARM64", None, "appcontainer", "detected"),
-        ("Windows", "AMD64", "/usr/bin/bwrap", "appcontainer", "detected"),
-        ("FreeBSD", "", None, None, "unsupported"),
     ],
 )
 def test_runtime_detects_platform_dependencies(
@@ -62,7 +54,6 @@ def test_runtime_detects_platform_dependencies(
         "platform",
         SimpleNamespace(system=lambda: system, machine=lambda: arch),
     )
-    monkeypatch.setattr(process_sandbox, "platform", stat_service.platform)
     which = Mock(return_value=executable)
     monkeypatch.setattr(process_sandbox, "shutil", SimpleNamespace(which=which))
     sandbox = Mock()
@@ -79,21 +70,12 @@ def test_runtime_detects_platform_dependencies(
         "sandbox": {"backend": backend, "status": status},
     }
     assert process_sandbox.get_process_sandbox_status() == service.runtime["sandbox"]
-    if system == "Linux":
-        which.assert_called_once_with("bwrap")
-    elif system == "Darwin":
-        which.assert_called_once_with("sandbox-exec", path="/usr/bin")
-    else:
-        which.assert_not_called()
+    which.assert_called_once_with("bwrap")
     if status == "detected":
         factory.assert_called_once_with()
         sandbox.run.assert_called_once()
         args, kwargs = sandbox.run.call_args
-        assert args[0] == (
-            [sys.executable, "-I", "-c", "pass"]
-            if system == "Windows"
-            else ["/bin/sh", "-c", ":"]
-        )
+        assert args[0] == ["/bin/sh", "-c", ":"]
         assert args[1].filesystem_scope == "workspace"
         assert args[1].allow_network is False
         assert not args[1].workspace.exists()
@@ -102,7 +84,6 @@ def test_runtime_detects_platform_dependencies(
         factory.assert_not_called()
 
 
-@pytest.mark.parametrize("system", ["Linux", "Darwin", "Windows"])
 @pytest.mark.parametrize(
     ("outcome", "error"),
     [
@@ -136,10 +117,10 @@ def test_runtime_detects_platform_dependencies(
     ],
 )
 def test_runtime_reports_sandbox_startup_failure(
-    monkeypatch, tmp_path, system, outcome, error
+    monkeypatch, tmp_path, outcome, error
 ):
     """Distinguish installed but unusable sandboxes without preventing startup."""
-    monkeypatch.setattr(stat_service.platform, "system", lambda: system)
+    monkeypatch.setattr(stat_service.platform, "system", lambda: "Linux")
     monkeypatch.setattr(
         process_sandbox,
         "shutil",
@@ -156,11 +137,7 @@ def test_runtime_reports_sandbox_startup_failure(
     service = _make_service(MagicMock())
 
     assert service.runtime["sandbox"] == {
-        "backend": {
-            "Linux": "bubblewrap",
-            "Darwin": "seatbelt",
-            "Windows": "appcontainer",
-        }[system],
+        "backend": "bubblewrap",
         "status": "unavailable",
         "error": error,
     }

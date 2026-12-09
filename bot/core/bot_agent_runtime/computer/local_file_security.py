@@ -58,13 +58,6 @@ def open_file_in_allowed_roots(
     if any(part in {"", ".", ".."} for part in parts):
         raise PermissionError(f"Access denied: unsafe restricted path: {path}.")
 
-    if os.name == "nt":
-        from .local_file_security_windows import open_windows_file
-
-        return open_windows_file(
-            root, parts, access=access, create_parents=create_parents
-        )
-
     if (
         not hasattr(os, "O_DIRECTORY")
         or not hasattr(os, "O_NOFOLLOW")

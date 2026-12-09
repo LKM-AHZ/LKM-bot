@@ -35,10 +35,7 @@ body:
       label: Operating System
       description: The operating system where LKMBot is running.
       options:
-        - "Windows"
-        - "MacOS"
         - "Linux"
-        - "Other"
     validations:
       required: true
 
@@ -48,7 +45,7 @@ body:
       # we use an input field here so users can fill it in themselves.
       label: Deployment Method
       description: How LKMBot is deployed.
-      placeholder: For example, Docker, Windows Desktop.
+      placeholder: For example, Docker, source deployment.
     validations:
       required: true
 

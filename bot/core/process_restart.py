@@ -1,7 +1,6 @@
 """Process-level restart support for the LKMBot lifecycle."""
 
 import os
-import subprocess
 import sys
 import time
 
@@ -102,23 +101,12 @@ def _build_restart_argv(executable: str) -> list[str]:
 
 
 def _exec_restart(executable: str, argv: list[str]) -> None:
-    """Replace the current process or spawn its Windows replacement.
+    """Replace the current process.
 
     Args:
         executable: Python or frozen application executable.
         argv: Argument vector for the replacement process.
     """
-    if os.name == "nt" and getattr(sys, "frozen", False):
-        quoted_executable = f'"{executable}"' if " " in executable else executable
-        quoted_args = [f'"{arg}"' if " " in arg else arg for arg in argv[1:]]
-        os.execl(executable, quoted_executable, *quoted_args)
-        return
-    if os.name == "nt":
-        subprocess.Popen(
-            [executable, *argv[1:]],
-            creationflags=subprocess.CREATE_NEW_CONSOLE,
-        )
-        os._exit(0)
     os.execv(executable, argv)
 
 

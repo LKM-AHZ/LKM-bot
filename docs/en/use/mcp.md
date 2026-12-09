@@ -48,7 +48,7 @@ docker exec bot python -m pip install uv
 
 For Node.js in a source deployment, follow the [Node.js download instructions](https://nodejs.org/en/download). For Docker, update to an image with the required dependencies or add them to your Dockerfile. Packages manually installed inside a container may disappear when it is recreated.
 
-If LKMBot cannot find a newly installed command, restart LKMBot to pick up environment changes, or use an absolute executable path in `command`. Escape Windows paths in JSON, for example `C:\\tools\\node.exe`.
+If LKMBot cannot find a newly installed command, restart LKMBot to pick up environment changes, or use an absolute executable path in `command`.
 
 ## Add Your First MCP Server {#installing-mcp-servers}
 

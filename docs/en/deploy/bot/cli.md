@@ -46,9 +46,6 @@ uv run --no-sync main.py
 
 In the LKMBot source code directory, run the following command in the terminal:
 
-> If on Windows and you downloaded and extracted the source code directly, please open the extracted folder and enter in the address bar:
-> ![image](https://files.astrbot.app/docs/source/images/cli/image-1.png)
-
 ```bash
 python3 -m venv ./venv
 ```
@@ -59,18 +56,10 @@ The above steps will create and activate a virtual environment (to avoid disrupt
 
 Next, install the dependencies with the following command, which may take some time:
 
-Execute on Mac/Linux/WSL:
+Execute on Linux:
 
 ```bash
 source venv/bin/activate
-python -m pip install -r requirements.txt -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
-python main.py
-```
-
-Execute on Windows:
-
-```bash
-venv\Scripts\activate
 python -m pip install -r requirements.txt -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
 python main.py
 ```

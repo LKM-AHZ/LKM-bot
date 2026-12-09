@@ -5,15 +5,11 @@ on:
     branches:
       - master
     paths:
-      - 'docs/public/install.ps1'
       - 'docs/public/install.sh'
-      - 'tests/install_script.Tests.ps1'
       - '.github/workflows/install_script_test.yml'
   pull_request:
     paths:
-      - 'docs/public/install.ps1'
       - 'docs/public/install.sh'
-      - 'tests/install_script.Tests.ps1'
       - '.github/workflows/install_script_test.yml'
   workflow_dispatch:
 
@@ -25,28 +21,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Windows PowerShell compatibility
-    runs-on: windows-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Test Windows PowerShell 5.1
-        shell: powershell
-        run: .\tests\install_script.Tests.ps1
-
-      - name: Test PowerShell 7
-        shell: pwsh
-        run: .\tests\install_script.Tests.ps1
-
   shell:
-    name: Bash installer (${{ matrix.os }})
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    name: Bash installer
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout

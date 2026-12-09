@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import platform
-
 from bot.core.agent.tool import ToolSet
 from bot.core.bot_agent_runtime.context import (
     AgentContextWrapper,
@@ -46,7 +44,6 @@ from bot.core.bot_agent_runtime.tools.computer_tools.util import (
 from bot.core.platform.bot_message_event import BotMessageEvent
 from bot.core.provider.entities import ProviderRequest
 from bot.core.star.context import Context
-from bot.core.utils.runtime_env import resolve_windows_shell
 
 from .config import MainAgentBuildConfig
 from .workspace import resolve_workspace_path
@@ -88,55 +85,18 @@ def _build_local_mode_prompt() -> str:
     """Describe the host shell and the lifecycle of local command sessions.
 
     Returns:
-        Platform-specific local execution instructions.
+        Local execution instructions.
     """
-    system_name = platform.system() or "Unknown"
-    if system_name.lower() != "windows":
-        shell_hint = (
-            "The runtime shell is Unix-like. Use POSIX-compatible shell commands."
-        )
-    elif resolve_windows_shell() == "pwsh.exe":
-        shell_hint = (
-            "The runtime shell is PowerShell 7 (pwsh.exe). "
-            "Use PowerShell 7-compatible syntax and cmdlets, and do not "
-            "assume a full Unix userland or GNU utilities are available."
-        )
-    else:
-        shell_hint = (
-            "The runtime shell is Windows PowerShell 5.1 (powershell.exe). "
-            "Use Windows PowerShell 5.1-compatible syntax and cmdlets; do not use "
-            "PowerShell 7-only syntax or assume Unix commands like cat/ls/grep are available."
-        )
     return (
         "Local computer tools are available subject to your role's file and execution permissions. "
-        f"Current operating system: {system_name}. "
-        f"{shell_hint} "
+        "Current operating system: Linux. "
+        "The runtime shell is Unix-like. Use POSIX-compatible shell commands. "
         "Local shell commands automatically return a managed session when they "
         "outlive the initial wait. Use `bot_shell_session` to list, poll, "
         "write raw text or complete lines to, interrupt, or terminate those sessions. "
         "Use its `write_line` action for line-oriented programs so the session receives "
         "a real line feed. Do not add `&`, `nohup`, or another detachment wrapper for "
         "ordinary long-running commands."
-        + (
-            " Restricted Windows execution uses AppContainer. "
-            "PowerShell starts at Workspace:\\, a PSDrive mapped to the real workspace. "
-            "Use relative paths or Workspace:\\ paths with cmdlets; native programs "
-            "need relative or actual filesystem paths, not PSDrive paths. "
-            "An InitializeDefaultDrives warning can occur because ancestor directories "
-            "are inaccessible; it does not imply the workspace command failed. "
-            "Access-denied errors on absolute paths can be retried with a workspace-relative "
-            "path or bot_execute_python. Python/runtime files "
-            "are read-only; use the workspace for temporary files and caches. "
-            "Network capabilities do not guarantee localhost access, including local "
-            "proxy ports. Host proxy environment variables are not inherited. Console "
-            "interrupts are unavailable; use session terminate when needed. "
-            "Job limits cover CPU time, process count and committed memory; "
-            "per-file size and open-handle limits are unavailable. "
-            "Missing startup authorization requires restarting AstrBot; tool calls "
-            "never request administrator access or retry without isolation."
-            if system_name.lower() == "windows"
-            else ""
-        )
     )
 
 

@@ -1,4 +1,3 @@
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -160,15 +159,8 @@ def get_local_permission_policy(
             }.get(sandbox["status"], "Local process isolation is unavailable")
             if sandbox.get("error"):
                 reason += f": {sandbox['error']}"
-            if sandbox["status"] == "unsupported":
-                recovery = "Run LKMBot in an environment that supports Local process isolation."
-            elif sandbox["status"] == "missing" and backend == "bubblewrap":
+            if sandbox["status"] == "missing" and backend == "bubblewrap":
                 recovery = "Install bubblewrap on the LKMBot host, then restart LKMBot."
-            elif backend == "seatbelt":
-                recovery = (
-                    "Restore macOS Seatbelt (`sandbox-exec`) availability, "
-                    "then restart LKMBot."
-                )
             else:
                 recovery = f"Fix the {backend} startup failure shown above, then restart LKMBot."
             permission_changes = []
@@ -301,14 +293,5 @@ def check_local_execution_permission(
         return policy, (
             f"error: Permission denied. {operation_name} is disabled by the "
             f"Local permission policy for this user role ({role}). {instructions}"
-        )
-    if (
-        policy.requires_sandbox
-        and sys.platform == "win32"
-        and policy.filesystem_scope == "host"
-    ):
-        return policy, (
-            "error: Windows Local isolation supports workspace scope only. "
-            "Host access with networking disabled is unavailable."
         )
     return policy, None

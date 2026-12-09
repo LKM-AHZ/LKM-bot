@@ -13,11 +13,8 @@ from .agent import get_runtime_config_default
 PLUGIN_DEFAULT_REGISTRY_URL = "https://cloud.bot.app/api/v1/market/plugins.json"
 
 
-def get_local_permission_defaults(system: str | None = None) -> dict:
-    """Return fresh Local permission defaults shared by all operating systems.
-
-    Args:
-        system: Retained for callers supplying an operating system name.
+def get_local_permission_defaults() -> dict:
+    """Return fresh Local permission defaults.
 
     Returns:
         Workspace files without execution for members and unrestricted local
@@ -4088,7 +4085,7 @@ CONFIG_METADATA_3 = {
                     "provider_settings.sandbox.cua_image": {
                         "description": "CUA Image",
                         "type": "string",
-                        "hint": "CUA 沙箱镜像/系统类型，默认 linux。可填写 linux、macos、windows、android，具体取决于 CUA SDK 支持。",
+                        "hint": "CUA 沙箱镜像/系统类型，仅支持 linux。",
                         "condition": {
                             "provider_settings.computer_use_runtime": "sandbox",
                             "provider_settings.sandbox.booter": "cua",
@@ -4097,8 +4094,8 @@ CONFIG_METADATA_3 = {
                     "provider_settings.sandbox.cua_os_type": {
                         "description": "CUA OS Type",
                         "type": "string",
-                        "options": ["linux", "macos", "windows", "android"],
-                        "labels": ["Linux", "macOS", "Windows", "Android"],
+                        "options": ["linux"],
+                        "labels": ["Linux"],
                         "hint": "CUA 沙箱操作系统类型，默认 linux。",
                         "condition": {
                             "provider_settings.computer_use_runtime": "sandbox",

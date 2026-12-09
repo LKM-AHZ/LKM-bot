@@ -45,9 +45,6 @@ uv run --no-sync main.py
 
 在 LKMBot 源码目录下，使用终端运行以下命令：
 
-> 如果是 Windows，直接下载源码解压的，请打开解压的文件夹，在地址栏输入：
-> ![image](https://files.astrbot.app/docs/source/images/cli/image-1.png)
-
 ```bash
 python3 -m venv ./venv
 ```
@@ -58,18 +55,10 @@ python3 -m venv ./venv
 
 接下来，通过以下命令安装依赖文件，这可能需要花费一些时间：
 
-Mac/Linux/WSL 执行：
+Linux 执行：
 
 ```bash
 source venv/bin/activate
-python -m pip install -r requirements.txt -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
-python main.py
-```
-
-Windows 执行:
-
-```bash
-venv\Scripts\activate
 python -m pip install -r requirements.txt -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
 python main.py
 ```

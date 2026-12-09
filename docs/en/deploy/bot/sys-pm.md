@@ -2,8 +2,7 @@
 
 > [!WARNING]
 > Currently, only the AUR version is provided.
-> If you are a Windows/macOS user, it is recommended to install via `uv`.
-> If you are a Linux user, it is highly recommended to install via a package manager.
+> On Linux, installing via a package manager is highly recommended.
 
 # Preparation
 

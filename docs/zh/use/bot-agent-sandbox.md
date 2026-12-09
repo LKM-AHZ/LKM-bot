@@ -6,7 +6,7 @@ LKMBot 内置 AI 支持让 Agent 通过执行代码、读写文件等方式访�
 
 目前，“使用电脑能力” 支持两种运行环境：
 
-- 本机环境：让 LKMBot Agent 在 LKMBot **所在的本机环境**中**直接**执行代码和文件操作，**直接**访问本机环境内的文件和命令。利用 macOS 的 `Seatbelt` 或 Linux 的 `bubblewrap(bwrap)` 技术，可以在本机环境中为 LKMBot Agent 提供**受限的文件访问和执行能力**，以保护本机环境的安全性，限制机器人的不同用户使用 LKMBot Agent 时的文件访问范围和联网权限，获得一定的安全性保证。
+- 本机环境：让 LKMBot Agent 在 LKMBot **所在的本机环境**中**直接**执行代码和文件操作，**直接**访问本机环境内的文件和命令。利用 Linux 的 `bubblewrap(bwrap)` 技术，可以在本机环境中为 LKMBot Agent 提供**受限的文件访问和执行能力**，以保护本机环境的安全性，限制机器人的不同用户使用 LKMBot Agent 时的文件访问范围和联网权限，获得一定的安全性保证。
 - 第三方沙箱环境：让 LKMBot Agent 在**独立的环境**中执行代码和文件操作，避免直接访问宿主机或 LKMBot 容器内的文件和命令。由于是独立环境，因此可以直接限制机器人的不同用户使用 LKMBot Agent 时的文件访问范围和联网权限，获得更高的安全性保证。由于是独立的环境，第三方沙箱环境通常也需要额外部署和配置，并对机器性能有更高要求。
 
 您可以在 `配置文件 -> AI -> 能力 -> 使用电脑能力` 中选择 “运行环境” 为 “本机环境” 或者 “第三方沙箱环境”。
@@ -49,14 +49,14 @@ LKMBot 内置 AI 支持让 Agent 通过执行代码、读写文件等方式访�
 
 LKMBot 为 Agent 提供的文件工具包括 `astrbot_file_read_tool`, `astrbot_file_write_tool`, `astrbot_file_edit_tool` 和 `astrbot_grep_tool`，分别对应文件的读取、写入、编辑和搜索功能。Agent 可以通过这些工具访问本机环境内的文件。
 
-新安装的 Windows、Linux 和 macOS 使用相同的默认权限：
+新安装后的默认权限如下：
 
 | 用户身份 | 允许执行代码 | 允许执行环境联网 | 文件访问范围 |
 | --- | --- | --- | --- |
 | 普通成员 | 否 | 否 | 工作区 |
 | 管理员 | 是 | 是 | 整个环境 |
 
-这两组默认权限均不依赖本机进程隔离能力。除 [Windows 升级迁移](#local-windows) 外，已有配置中保存的权限保持不变。
+这两组默认权限均不依赖本机进程隔离能力。已有配置中保存的权限保持不变。
 
 已勾选的执行权限暂时无法生效时，复选框保留勾选并显示“未生效”；悬浮或点击“未生效”标签可查看原因。
 
@@ -65,7 +65,7 @@ LKMBot 为 Agent 提供的文件工具包括 `astrbot_file_read_tool`, `astrbot_
 - 当不勾选 “允许执行代码” 时，无法勾选 “允许联网”，因为**联网权限只在执行代码时生效**。
 - 当“文件访问范围”选择“关闭”时，无法勾选 “允许执行代码” 和 “允许联网”，因为**执行代码和联网权限都需要文件访问权限**。
 
-如果您的环境**未满足本机隔离的要求**（如 Windows 尚未完成环境准备、Linux 系统未安装 bubblewrap、macOS 系统未安装 Seatbelt 等），您会看到界面上没有显示 “允许联网” 选项，并且只能配置以下权限组合：
+如果您的环境**未满足本机隔离的要求**（如 Linux 系统未安装 bubblewrap 等），您会看到界面上没有显示 “允许联网” 选项，并且只能配置以下权限组合：
 
 - 文件访问范围：关闭，允许执行代码：否
 - 文件访问范围：工作区，允许执行代码：否
@@ -73,28 +73,6 @@ LKMBot 为 Agent 提供的文件工具包括 `astrbot_file_read_tool`, `astrbot_
 - 文件访问范围：整个环境，允许执行代码：是
 
 如果您发现您的环境未满足本机隔离的要求，您可以根据您的系统和环境参考下方的文档阅读，了解如何安装和配置。
-
-### macOS 用户 {#local-macos}
-
-Seatbelt 是 macOS 的内置沙箱机制。LKMBot 在 macOS 上使用 `/usr/bin/sandbox-exec` 来调用 Seatbelt，从而限制 Agent 的文件访问范围和联网权限。macOS 通常自带 `/usr/bin/sandbox-exec`。
-
-1. 在运行 LKMBot 的 Mac 上，确认系统工具存在：
-
-   ```bash
-   ls -l /usr/bin/sandbox-exec
-   ```
-
-2. 检查系统是否允许启动该工具：
-
-   ```bash
-   /usr/bin/sandbox-exec -p '(version 1) (allow default)' /usr/bin/true
-   ```
-
-   退出码为 `0` 表示这个简单检查通过；LKMBot 启动时还会用实际的工作区限制再检查一次。
-
-如果系统没有提供该工具，或当前系统策略不允许使用，可以改为使用[第三方沙箱环境](#third-party-sandbox-environment)。
-
-如果 LKMBot 运行在 Mac 上的 Docker 容器中，请使用下面的 [Docker 用户](#local-docker)步骤。宿主机上的 Seatbelt 不会直接用于 Linux 容器内的进程。
 
 ### Linux 用户 {#local-linux}
 
@@ -147,33 +125,12 @@ Docker 已提供容器级的隔离。在容器内，LKMBot 默认只能访问容
 
 安装 bwrap 只是其中一步。在 Docker 容器中启用本地隔离能力的步骤**相对复杂**，**默认 Docker 部署不一定能启动它**，因为容器还受到宿主机的用户命名空间配置、seccomp、AppArmor 和容器权限限制。因此，如果需要隔离执行，建议使用 [第三方沙箱环境](#third-party-sandbox-environment)。如果仍需要在 Docker 容器中启用本地隔离，请自行参考网络上的资源，给容器配置 `seccomp` 等安全策略，允许容器内的 bwrap 创建用户命名空间。
 
-### Windows 用户 {#local-windows}
-
-Windows 10/11（含家庭版）支持本机隔离，可以在本机环境中让 LKMBot 读写文件、执行代码。
-
-1. 打开 **配置文件 → AI → 能力 → 使用电脑能力**，将“运行环境”设为“本机环境”。
-2. 在“本地权限策略”中，为需要使用电脑能力的用户身份选择“工作区”。
-3. 需要运行代码时，勾选“允许执行代码”；需要在执行时访问网络，再勾选“允许执行环境联网”。仅需读写文件时，保持执行选项关闭即可。
-4. 保存配置并重启 LKMBot。重启过程中如果出现系统授权提示，选择“是”完成准备。准备完成后，后续启动通常无需再次确认。
-
-![Windows 工作区模式（关闭联网）](/windows-sandbox/workspace-en.jpg)
-
-选择 **整个环境** 可按 LKMBot 运行账户的权限访问工作区外的文件，该范围下执行代码始终允许联网。如需控制执行时的联网权限，请选择 **工作区**。
-
-![Windows 整个环境联网说明](/windows-sandbox/network-zh.png)
-
-如果看到沙盒准备提示或“未生效”标签，可以点击标签，或展开“查看诊断详情”了解原因。如果上次取消了系统授权提示，重新启动 LKMBot 后再完成授权即可。
-
-![Windows 沙盒初始化提示](/windows-sandbox/setup-zh.jpg)
-
-从旧版 Windows 配置升级时，如果普通成员的文件访问、代码执行和联网均已关闭，文件访问会一次性调整为“工作区”，包括手动关闭的配置。如需继续关闭文件访问，请在升级后将其设为“关闭”并保存，后续重启会保留该设置。
-
 ## 第三方沙箱环境 {#third-party-sandbox-environment}
 
 第三方沙箱环境是 LKMBot 提供的一种可选能力。它可以让 Agent 在**独立的环境**中执行代码和文件操作，避免直接访问宿主机或 LKMBot 容器内的文件和命令。目前支持的第三方沙箱环境驱动器包括：
 
 - **Shipyard Neo**：目前推荐使用的沙箱环境驱动器。它由 Bay、Ship、Gull 三部分组成，分别负责控制面 API、Python/Shell/文件系统能力和浏览器自动化能力。
-- **CUA**：面向电脑使用（Computer Use）的沙盒运行时。它可以直接创建一个 Linux、macOS、Windows、Android 等不同类型的沙盒，并暴露 Shell、截图、鼠标、键盘、文件系统等接口。
+- **CUA**：面向电脑使用（Computer Use）的沙盒运行时。它可以创建 Linux 沙盒，并暴露 Shell、截图、鼠标、键盘、文件系统等接口。
 
 > [!TIP]
 > 第三方沙箱能力仍处于技术预览阶段。遇到问题可在 [GitHub](https://github.com/AstrBotDevs/AstrBot/issues) 提交 issue。
@@ -501,7 +458,7 @@ Agent 可以在 CUA sandbox 中使用多种能力，请见下表：
 建议在以下场景选择 `CUA`：
 
 - 需要桌面截图、鼠标点击、键盘输入等 GUI 自动化能力。
-- 需要测试不同 OS 镜像中的行为，例如 Linux、Windows、Android。
+- 需要测试不同 Linux 沙盒镜像中的行为。
 - 已经在本机或云端部署好 CUA 运行环境。
 
 如果只是需要稳定的 Python/Shell/文件系统沙盒，且不需要桌面 GUI 操作，通常优先选择 `Shipyard Neo`。它与 LKMBot 的 workspace、Skills 同步和长期运行模式更贴合。
@@ -525,8 +482,6 @@ Agent 可以在 CUA sandbox 中使用多种能力，请见下表：
 CUA 本身还依赖具体运行方式：
 
 - 本地 Linux 容器通常需要 Docker 可用。
-- 本地 Linux/Windows VM 通常需要 QEMU 或 CUA 对应的本地运行时。
-- macOS VM 通常依赖 CUA/Lume 相关运行时。
 - 云端 CUA 需要可用的 CUA API Key。
 
 具体宿主机要求、镜像支持情况和本地运行时安装方式，请参考 [CUA 官方文档](https://cua.ai/docs)。
