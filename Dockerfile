@@ -50,9 +50,10 @@ COPY . /LKMBot/
 # 运行期额外要装的东西：socksio 已随 lock 导出到 requirements.txt（里面有 socksio==1.0.0），
 # 不必再显式装；pilk（QQ 语音 silka 编解码）不在 lock 里，必须固定版本，否则同一份提交
 # 在不同时间构建会装到不同版本。要彻底纳入 lock，应把它写进 pyproject 依赖再导出。
+# --no-dev：requirements 只含运行时依赖，pytest/ruff/ty/commitizen 等开发工具不进镜像。
 RUN python -m pip install uv==0.12.12 \
     && echo "3.12" > .python-version \
-    && uv export --format requirements.txt --output-file requirements.txt --frozen \
+    && uv export --format requirements.txt --output-file requirements.txt --frozen --no-dev \
     && uv pip install -r requirements.txt --no-cache-dir --system \
     && uv pip install "pilk==0.2.4" --no-cache-dir --system \
     && uv pip install -e . --no-deps --system \

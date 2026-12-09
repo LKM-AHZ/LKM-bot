@@ -9,7 +9,7 @@ license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 
-keywords = ["LKMBot", "LKM", "Agent", "Chatbot", "IM"]
+keywords = ["LKMBot", "LKM", "Agent", "Chatbot"]
 
 dependencies = [
   "aiocqhttp>=1.4.4",
