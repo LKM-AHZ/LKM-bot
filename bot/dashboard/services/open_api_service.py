@@ -30,6 +30,7 @@ from bot.dashboard.services.chat_service import (
     BotMessageAccumulator,
     collect_plain_text_from_message_parts,
 )
+from bot.lkm import authz
 
 SendJson = Callable[[dict], Awaitable[None]]
 ReceiveJson = Callable[[], Awaitable[Any]]
@@ -154,15 +155,12 @@ class OpenApiService:
             raise OpenApiServiceError(username_err)
         if not effective_username:
             raise OpenApiServiceError("Invalid username")
-        for config in self.core_lifecycle.bot_config_mgr.confs.values():
-            if not isinstance(config, dict):
-                continue
-            admin_ids = config.get("admins_id", [])
-            if (
-                not allow_admin_username
-                and isinstance(admin_ids, list)
-                and any(str(admin_id) == effective_username for admin_id in admin_ids)
-            ):
+        if not allow_admin_username:
+            try:
+                reserved = await authz.platform_admin_names("webchat")
+            except authz.AuthzUnavailable:
+                reserved = ()
+            if effective_username in reserved:
                 raise OpenApiServiceError(
                     "username is reserved for an LKMBot administrator"
                 )

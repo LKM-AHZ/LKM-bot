@@ -517,10 +517,11 @@ async def test_session_exchanges_cookie_for_token(
     """E2E：SSO 写下的 httpOnly cookie → 水合出 token（面板 WS/SSE 依赖它）。"""
     private_pem, public_pem = rsa_keys
     monkeypatch.setenv(auth_sso.SSO_PUBLIC_KEY_ENV, public_pem)
+    subject = str(uuid.uuid4())
 
     sso = await client.get(
         "/api/v1/auth/sso",
-        params={"ticket": _ticket(private_pem)},
+        params={"ticket": _ticket(private_pem, sub=subject, username=ADMIN_USERNAME)},
         follow_redirects=False,
     )
     assert sso.status_code == 302
@@ -538,3 +539,4 @@ async def test_session_exchanges_cookie_for_token(
     payload = jwt.decode(body["data"]["token"], JWT_SECRET, algorithms=["HS256"])
     assert payload["username"] == ADMIN_USERNAME
     assert payload["auth_source"] == "session"
+    assert payload["uid"] == subject

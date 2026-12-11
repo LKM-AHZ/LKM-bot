@@ -68,7 +68,6 @@ async def test_button_click_only_activates_button_handlers(monkeypatch):
     stage = WakingCheckStage()
     stage.ctx = SimpleNamespace(
         bot_config={
-            "admins_id": [],
             "wake_prefix": [],
             "plugin_set": ["*"],
         }
@@ -104,7 +103,6 @@ async def test_button_click_only_activates_button_handlers(monkeypatch):
 
     async def return_handlers(_event, handlers):
         return handlers
-
 
     interaction = ButtonInteraction(
         action_id="approve",

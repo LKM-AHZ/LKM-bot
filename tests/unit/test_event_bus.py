@@ -332,7 +332,6 @@ async def test_session_isolation_precedes_registration(
     """
     config = {
         "platform_settings": {} if enabled is None else {"unique_session": enabled},
-        "admins_id": [],
         "wake_prefix": ["/"],
         "plugin_set": ["*"],
     }

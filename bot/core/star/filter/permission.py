@@ -40,14 +40,23 @@ class PermissionTypeFilter(HandlerFilter):
         Returns:
             Whether the sender may run the command.
         """
-        if self.permission_type == PermissionType.ADMIN or (
-            self.permission_type == PermissionType.GROUP_ADMIN and event.get_group_id()
-        ):
-            return event.is_admin()
-        if (
-            self.permission_type == PermissionType.SHARED_GROUP_ADMIN
-            and event.get_group_id()
-        ):
+        permissions = event.get_extra("_platform_permissions")
+        has_points = isinstance(permissions, (list, tuple))
+        if has_points:
+            admin = "bot.command.admin" in permissions
+            member = admin or "bot.command.member" in permissions
+        else:
+            # Synthetic events (cron/background) carry a resolved role but no points.
+            admin = event.is_admin()
+            member = True
+
+        if self.permission_type == PermissionType.ADMIN:
+            return admin
+        if self.permission_type == PermissionType.GROUP_ADMIN:
+            return admin if event.get_group_id() else True
+        if self.permission_type == PermissionType.SHARED_GROUP_ADMIN:
+            if not event.get_group_id():
+                return True
             # The pipeline marks actual isolation, including platform support.
-            return event.is_admin() or bool(event.get_extra("_session_isolated", False))
-        return True
+            return admin or bool(event.get_extra("_session_isolated", False))
+        return member

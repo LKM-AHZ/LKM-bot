@@ -92,16 +92,14 @@ async def test_session_waiter_pipeline(monkeypatch, private, state):
         state: Waiting, blocked, expired, unmatched, custom, or ordinary input.
     """
     config = copy.deepcopy(DEFAULT_CONFIG)
-    config.update(admins_id=[], wake_prefix=["/"], plugin_set=[])
+    config.update(wake_prefix=["/"], plugin_set=[])
     config["platform_settings"].update(
         friend_message_needs_wake_prefix=True,
         unique_session=False,
         enable_id_white_list=state == "blocked",
         id_whitelist=["another-session"],
     )
-    context = SimpleNamespace(
-        bot_config=config, bot_config_id="test", db_helper=None
-    )
+    context = SimpleNamespace(bot_config=config, bot_config_id="test", db_helper=None)
     context.plugin_manager = SimpleNamespace(
         context=SimpleNamespace(get_config=lambda **_: config)
     )
@@ -294,7 +292,7 @@ async def test_empty_mention_burst_sends_one_follow_up(
 ):
     """A QQ follow-up without a second mention must reach the sender once."""
     main, config, queue = empty_mention
-    config.update(admins_id=[], wake_prefix=[], plugin_set=["*"])
+    config.update(wake_prefix=[], plugin_set=["*"])
     config["provider_ltm_settings"]["group_icl_enable"] = group_context_enabled
     config["platform_settings"]["empty_mention_waiting_need_reply"] = should_reply
     config["platform_settings"]["enable_id_white_list"] = False

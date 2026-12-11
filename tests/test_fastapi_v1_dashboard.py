@@ -1964,9 +1964,8 @@ async def test_v1_system_config_update_preserves_independent_bot_provider_sectio
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", ["member_execution", "admin_removal"])
 async def test_config_update_revokes_only_affected_shell_sessions(
-    asgi_app, fake_core_lifecycle, monkeypatch, tmp_path, change
+    asgi_app, fake_core_lifecycle, monkeypatch, tmp_path
 ):
     from bot.core.agent.run_context import ContextWrapper
     from bot.core.bot_agent_runtime.computer import computer_client
@@ -1978,9 +1977,13 @@ async def test_config_update_revokes_only_affected_shell_sessions(
     from bot.core.bot_agent_runtime.tools.computer_tools import (
         shell as shell_tools,
     )
+    from bot.lkm import authz
 
+    async def allow_admin(*_args, **_kwargs):
+        return True
+
+    monkeypatch.setattr(authz, "check_platform", allow_admin)
     config = fake_core_lifecycle.bot_config
-    config["admins_id"] = ["creator", "other-admin"]
     config["agent"] = {"runtime": "bot"}
     config["provider_settings"] = {
         "computer_use_runtime": "local",
@@ -2034,14 +2037,10 @@ async def test_config_update_revokes_only_affected_shell_sessions(
         assert all(session.process.returncode is None for session in sessions)
 
         payload = copy.deepcopy(config)
-        if change == "admin_removal":
-            payload["admins_id"] = ["other-admin"]
-            revoked_index = 1
-        else:
-            payload["provider_settings"]["computer_use_local_permissions"]["member"][
-                "allow_execution"
-            ] = False
-            revoked_index = 0
+        payload["provider_settings"]["computer_use_local_permissions"]["member"][
+            "allow_execution"
+        ] = False
+        revoked_index = 0
         await service.update_profile("default", payload)
         assert sessions[revoked_index].process.returncode is not None
         assert all(
@@ -2050,15 +2049,6 @@ async def test_config_update_revokes_only_affected_shell_sessions(
             if index != revoked_index
         )
         assert sessions[revoked_index].session_id not in shell._sessions
-        if change == "admin_removal":
-            assert admin_context is not None
-            assert admin_context.context.event.role == "admin"
-            result = await shell_tools.LocalExecuteShellTool().call(
-                admin_context, command="echo unexpected", yield_time_ms=0
-            )
-            assert isinstance(result, str)
-            assert "permissions changed" in result
-            assert len(shell._sessions) == 3
 
         # Pre-upgrade sessions must not acquire a grant from the current config.
         sessions[2].permission_check = None
@@ -2585,7 +2575,9 @@ async def test_dashboard_alias_route_still_works_through_asgi_app(
 
 
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+@pytest.mark.skip(
+    reason="Upstream plugin-market/logo/settings feature not synced into this fork"
+)
 async def test_v1_plugins_accept_api_key(
     asgi_client: httpx.AsyncClient,
     fake_db: FakeDb,
@@ -2775,7 +2767,9 @@ async def test_v1_plugin_repository_install_uses_transport_route(
     ("has_definitions", "category_id"),
     [(True, "utility"), (True, "unknown"), (False, "utility"), (True, None)],
 )
-@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+@pytest.mark.skip(
+    reason="Upstream plugin-market/logo/settings feature not synced into this fork"
+)
 async def test_plugin_service_market_install_uses_registry_entry(
     asgi_app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
@@ -2892,7 +2886,9 @@ async def test_plugin_service_market_install_uses_registry_entry(
 
 
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+@pytest.mark.skip(
+    reason="Upstream plugin-market/logo/settings feature not synced into this fork"
+)
 async def test_v1_plugin_market_blocks_incompatible_download(
     asgi_app: FastAPI,
     asgi_client: httpx.AsyncClient,
@@ -2906,14 +2902,18 @@ async def test_v1_plugin_market_blocks_incompatible_download(
         "astrbot_version": ">=999.0",
     }
     market = {"bot-plugin-demo": entry}
-    monkeypatch.setattr(service, "get_online_plugins", AsyncMock(return_value=(market, None)))
+    monkeypatch.setattr(
+        service, "get_online_plugins", AsyncMock(return_value=(market, None))
+    )
     monkeypatch.setattr(
         service.plugin_manager,
         "_validate_astrbot_version_specifier",
         PluginManager._validate_astrbot_version_specifier,
     )
     install = AsyncMock()
-    monkeypatch.setattr(service.plugin_manager, "install_plugin", install, raising=False)
+    monkeypatch.setattr(
+        service.plugin_manager, "install_plugin", install, raising=False
+    )
 
     listing = await asgi_client.get("/api/v1/plugins/market", headers=_jwt_headers())
     listed_entry = listing.json()["data"]["bot-plugin-demo"]
@@ -2936,7 +2936,9 @@ async def test_v1_plugin_market_blocks_incompatible_download(
 
 
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+@pytest.mark.skip(
+    reason="Upstream plugin-market/logo/settings feature not synced into this fork"
+)
 async def test_v1_plugin_github_blocks_incompatible_download_after_metadata_check(
     asgi_app: FastAPI,
     asgi_client: httpx.AsyncClient,
@@ -2949,9 +2951,13 @@ async def test_v1_plugin_github_blocks_incompatible_download_after_metadata_chec
         PluginManager._validate_astrbot_version_specifier,
     )
     inspect = AsyncMock(return_value={"astrbot_version": ">=999.0"})
-    monkeypatch.setattr(service.plugin_manager, "inspect_plugin_repository", inspect, raising=False)
+    monkeypatch.setattr(
+        service.plugin_manager, "inspect_plugin_repository", inspect, raising=False
+    )
     install = AsyncMock()
-    monkeypatch.setattr(service.plugin_manager, "install_plugin", install, raising=False)
+    monkeypatch.setattr(
+        service.plugin_manager, "install_plugin", install, raising=False
+    )
 
     repository = "https://github.com/AstrBotDevs/bot-plugin-demo"
     validation = await asgi_client.post(
@@ -3255,7 +3261,9 @@ async def test_plugin_service_update_repository_source_uses_plugin_repo(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("batch", [False, True])
-@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+@pytest.mark.skip(
+    reason="Upstream plugin-market/logo/settings feature not synced into this fork"
+)
 async def test_v1_failed_plugin_can_bind_a_source_and_update(
     asgi_app: FastAPI,
     asgi_client: httpx.AsyncClient,
@@ -3281,12 +3289,20 @@ async def test_v1_failed_plugin_can_bind_a_source_and_update(
         raising=False,
     )
     monkeypatch.setattr(manager, "plugin_store_path", str(tmp_path), raising=False)
-    monkeypatch.setattr(service, "get_plugin_install_sources", AsyncMock(side_effect=lambda: sources.copy()))
-    monkeypatch.setattr(service, "save_plugin_install_sources", AsyncMock(side_effect=sources.update))
+    monkeypatch.setattr(
+        service,
+        "get_plugin_install_sources",
+        AsyncMock(side_effect=lambda: sources.copy()),
+    )
+    monkeypatch.setattr(
+        service, "save_plugin_install_sources", AsyncMock(side_effect=sources.update)
+    )
     monkeypatch.setattr(service, "get_plugin_installed_at", lambda _plugin: None)
     monkeypatch.setattr(service, "sync_skills_after_plugin_change", AsyncMock())
 
-    async def repair_plugin(plugin_name, proxy, *, download_url, repo_url, failed_dir_name):
+    async def repair_plugin(
+        plugin_name, proxy, *, download_url, repo_url, failed_dir_name
+    ):
         assert plugin_name == dir_name == failed_dir_name
         assert download_url == ""
         assert repo_url == repo
@@ -3338,7 +3354,9 @@ async def test_v1_failed_plugin_can_bind_a_source_and_update(
 
 
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+@pytest.mark.skip(
+    reason="Upstream plugin-market/logo/settings feature not synced into this fork"
+)
 async def test_v1_plugin_update_rejects_ambiguous_installation_id(
     asgi_app: FastAPI,
     asgi_client: httpx.AsyncClient,
@@ -3347,12 +3365,16 @@ async def test_v1_plugin_update_rejects_ambiguous_installation_id(
     manager = asgi_app.state.services.plugins.plugin_manager
     loaded = StarMetadata(name="shared_id", root_dir_name="loaded_dir")
     manager.failed_plugin_dict["shared_id"] = {"name": "failed_plugin"}
-    monkeypatch.setattr(manager.context, "get_registered_star", Mock(return_value=loaded), raising=False)
+    monkeypatch.setattr(
+        manager.context, "get_registered_star", Mock(return_value=loaded), raising=False
+    )
     update = AsyncMock()
     monkeypatch.setattr(manager, "update_plugin", update, raising=False)
 
     response = await asgi_client.post(
-        "/api/v1/plugins/update", json={"plugin_id": "shared_id"}, headers=_jwt_headers()
+        "/api/v1/plugins/update",
+        json={"plugin_id": "shared_id"},
+        headers=_jwt_headers(),
     )
 
     assert response.json()["status"] == "error"
@@ -3862,7 +3884,9 @@ async def test_v1_token_file_is_public(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("cached_token_state", ["valid", "expired", "consumed"])
-@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+@pytest.mark.skip(
+    reason="Upstream plugin-market/logo/settings feature not synced into this fork"
+)
 async def test_v1_platform_logo_refreshes_stale_tokens_and_supports_repeated_reads(
     asgi_client: httpx.AsyncClient,
     asgi_app,
@@ -5340,7 +5364,9 @@ async def test_chat_transcription_requires_auth_and_passes_selected_provider(
 
 
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="Upstream plugin-market/logo/settings feature not synced into this fork")
+@pytest.mark.skip(
+    reason="Upstream plugin-market/logo/settings feature not synced into this fork"
+)
 async def test_session_auth_rejects_scoped_asset_token(asgi_client, asgi_app):
     from bot.dashboard.services.backup_service import BackupServiceError
     from bot.dashboard.services.live_chat_service import LiveChatAuthError

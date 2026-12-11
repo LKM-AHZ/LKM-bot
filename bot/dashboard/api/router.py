@@ -25,6 +25,7 @@ from .logs import router as logs_router
 from .open_api import router as open_api_router
 from .personas import router as personas_router
 from .platform import router as platform_router
+from .platform_accounts import router as platform_accounts_router
 from .plugins import router as plugins_router
 from .providers import router as providers_router
 from .sessions import router as sessions_router
@@ -62,6 +63,7 @@ def build_api_router() -> APIRouter:
         stats_router,
         tools_router,
         platform_router,
+        platform_accounts_router,
         personas_router,
         updates_router,
         open_api_router,

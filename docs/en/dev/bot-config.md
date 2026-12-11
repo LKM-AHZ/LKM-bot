@@ -108,7 +108,6 @@ The default LKMBot configuration is as follows:
         "internal_keywords": {"enable": True, "extra_keywords": []},
         "baidu_aip": {"enable": False, "app_id": "", "api_key": "", "secret_key": ""},
     },
-    "admins_id": ["bot"],
     "t2i": False,
     "t2i_word_threshold": 150,
     "t2i_strategy": "remote",
@@ -477,12 +476,6 @@ Baidu AI content moderation settings.
 
 > [!TIP]
 > To enable Baidu AI content moderation, please `pip install baidu-aip` first.
-
-### `admins_id`
-
-List of administrator IDs. Additionally, you can use `/op` and `/deop` commands to add or remove admins.
-
-In WebUI, select the profile used by your bot under `Config`, then open `Access Control → Administrators → Administrator IDs`. Send `/sid` to the bot to get your `UID`.
 
 ### `t2i`
 

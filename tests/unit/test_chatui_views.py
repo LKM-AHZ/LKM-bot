@@ -93,7 +93,9 @@ async def test_sidebar_plugin_list_excludes_chat_views(
 
 
 def test_view_targets_default_to_legacy_page_and_validate_page_actions():
-    spec = interactive_ui.ViewSpec(name="counter",)
+    spec = interactive_ui.ViewSpec(
+        name="counter",
+    )
     assert spec.target == "plugin_page"
     with pytest.raises(ValueError):
         interactive_ui.ViewSpec(name="counter", target="sidebar")
@@ -405,7 +407,7 @@ async def test_ui_actions_only_reach_the_owning_plugin(views, monkeypatch):
         "get_handlers_by_event_type",
         lambda *args, **kwargs: [foreign, ordinary, own],
     )
-    config = {"admins_id": [], "wake_prefix": [], "plugin_set": ["*"]}
+    config = {"wake_prefix": [], "plugin_set": ["*"]}
     stage = WakingCheckStage()
     stage.ctx = SimpleNamespace(
         bot_config=config,
@@ -586,7 +588,9 @@ async def test_concurrent_actions_only_reserve_once(views):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail", [False, True])
 @pytest.mark.parametrize("platform_id", ["webchat", "custom_im"])
-async def test_callback_commit_and_ack_precede_model_generation(views, fail, platform_id):
+async def test_callback_commit_and_ack_precede_model_generation(
+    views, fail, platform_id
+):
     store, event, plugin, record = views
     if platform_id == "custom_im":
         message = event.message_obj
@@ -1015,8 +1019,15 @@ async def test_default_message_titles_keep_metadata_for_live_localization(views)
     spec = plugin.views[0]
     spec.target = "chat_workbench_with_launcher"
     spec.title = "Default title"
-    plugin.i18n = {"en-US": {"views": {"results": {"title": "Translated"}}, "metadata": {"secret": "Unrelated"}}}
-    await core_views.emit_view(event, __name__, event.view_result(name="results", data={}, text="Opened"))
+    plugin.i18n = {
+        "en-US": {
+            "views": {"results": {"title": "Translated"}},
+            "metadata": {"secret": "Unrelated"},
+        }
+    }
+    await core_views.emit_view(
+        event, __name__, event.view_result(name="results", data={}, text="Opened")
+    )
     part = await serialize_webchat_view(
         event.send.await_args.args[0].chain[0], "session-1", "webchat"
     )

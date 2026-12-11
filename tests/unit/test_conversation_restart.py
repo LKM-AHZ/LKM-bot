@@ -187,7 +187,6 @@ async def test_restart_permissions_follow_pipeline_isolation(
     ]:
         config = {
             "platform_settings": {"unique_session": enabled},
-            "admins_id": [],
             "wake_prefix": ["/"],
         }
         if profile not in profiles or profiles[profile].ctx.bot_config != config:
@@ -200,7 +199,9 @@ async def test_restart_permissions_follow_pipeline_isolation(
                 )
             )
             stage.ctx.plugin_manager = SimpleNamespace(
-                context=SimpleNamespace(get_config=lambda stage=stage, **_: stage.ctx.bot_config)
+                context=SimpleNamespace(
+                    get_config=lambda stage=stage, **_: stage.ctx.bot_config
+                )
             )
             stage._umo_auto_name_recorder = MagicMock()
             profiles[profile] = stage
@@ -531,7 +532,3 @@ def test_config_preserves_isolation(tmp_path):
     path.write_text(json.dumps(config), encoding="utf-8")
     loaded = BotConfig(str(path))
     assert loaded["platform_settings"]["unique_session"] is True
-
-
-
-

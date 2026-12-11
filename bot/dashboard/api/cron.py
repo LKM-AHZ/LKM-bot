@@ -34,9 +34,17 @@ async def _list_jobs(job_type: str | None, service: CronService):
         _raise_cron_error(exc)
 
 
-async def _create_job(payload: CronJobRequest, service: CronService):
+async def _create_job(
+    payload: CronJobRequest,
+    service: CronService,
+    creator_user_id: str | None = None,
+):
     try:
-        return ok(await service.create_job(_payload_dict(payload)))
+        return ok(
+            await service.create_job(
+                _payload_dict(payload), creator_user_id=creator_user_id
+            )
+        )
     except CronServiceError as exc:
         _raise_cron_error(exc)
 
@@ -79,7 +87,7 @@ async def create_cron_job(
     _auth: AuthContext = Depends(require_system_scope),
     service: CronService = Depends(get_service),
 ):
-    return await _create_job(payload, service)
+    return await _create_job(payload, service, creator_user_id=_auth.user_id)
 
 
 @router.patch("/cron/jobs/{job_id}")

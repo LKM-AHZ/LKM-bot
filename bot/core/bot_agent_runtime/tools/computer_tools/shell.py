@@ -17,6 +17,7 @@ from bot.core.bot_agent_runtime.computer.computer_client import (
 )
 from bot.core.bot_agent_runtime.context import BotAgentContext
 from bot.core.utils.bot_path import get_bot_system_tmp_path
+from bot.lkm import authz
 
 from .fs import _read_allowed_roots, _write_allowed_roots
 from .util import (
@@ -122,6 +123,22 @@ class ExecuteShellTool(FunctionTool):
                 if not creator_id:
                     return "Error executing command: sender identity is unavailable."
                 creator_is_admin = get_agent_permissions(context).role == "admin"
+                try:
+                    event = context.context.event
+                    get_name = getattr(event, "get_platform_name", None)
+                    raw_platform = (
+                        get_name()
+                        if callable(get_name)
+                        else str(getattr(event, "unified_msg_origin", "")).split(
+                            ":", 1
+                        )[0]
+                    )
+                    platform = authz.platform_key(raw_platform)
+                    creator_admin_now = await authz.check_platform(
+                        platform, str(creator_id), "bot.tool.admin"
+                    )
+                except authz.AuthzUnavailable:
+                    creator_admin_now = False
                 sandbox_roots: dict[str, Any] = {}
                 if local_policy and local_policy.filesystem_scope == "workspace":
                     umo = context.context.event.unified_msg_origin
@@ -147,13 +164,7 @@ class ExecuteShellTool(FunctionTool):
                         is_local_runtime(context)
                         and get_local_permission_policy(context) == local_policy
                         # The original event role does not reflect admin removal.
-                        and (
-                            not creator_is_admin
-                            or str(creator_id)
-                            in context.context.context.get_config(
-                                umo=context.context.event.unified_msg_origin
-                            ).get("admins_id", [])
-                        )
+                        and (not creator_is_admin or creator_admin_now)
                     ),
                     allow_network=(
                         local_policy.allow_network if local_policy else True

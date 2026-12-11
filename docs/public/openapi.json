@@ -3,7 +3,7 @@
   "info": {
     "title": "LKMBot OpenAPI v1",
     "version": "0.1.0",
-    "description": "Target REST contract for migrating LKMBot HTTP APIs to /api/v1. Dynamic LKMBot configuration payloads are intentionally modeled as open JSON objects because their schemas are provided at runtime by template endpoints. Developer API keys currently support these scopes only: bot, provider, persona, im, config, chat, data, file, plugin, mcp, skill, plus the sensitive config:edit_admin and chat:admin sub-scopes. The config scope also grants bot and provider access, but no parent scope grants a sensitive sub-scope. The system, kb and tool scopes below are only reachable with a dashboard login session and are deliberately not grantable to API keys.\n"
+    "description": "Target REST contract for migrating LKMBot HTTP APIs to /api/v1. Dynamic LKMBot configuration payloads are intentionally modeled as open JSON objects because their schemas are provided at runtime by template endpoints. Developer API keys currently support these scopes only: bot, provider, persona, im, config, chat, data, file, plugin, mcp, skill, plus the sensitive chat:admin sub-scope. The config scope also grants bot and provider access, but no parent scope grants a sensitive sub-scope. The system, kb and tool scopes below are only reachable with a dashboard login session and are deliberately not grantable to API keys.\n"
   },
   "x-bot-scope-definitions": {
     "bot": {
@@ -23,18 +23,12 @@
       "description_zh": "主动发送 IM 消息，并查询机器人或平台标识。"
     },
     "config": {
-      "description": "Manage configuration profiles, system configuration, and shared configuration, excluding changes to `admins_id`.",
-      "description_zh": "管理配置文件、系统配置和通用配置，但不包含修改 `admins_id` 的能力。",
+      "description": "Manage configuration profiles, system configuration, and shared configuration.",
+      "description_zh": "管理配置文件、系统配置和通用配置。",
       "includes": [
         "bot",
         "provider"
       ]
-    },
-    "config:edit_admin": {
-      "description": "Allow a `config`-scoped key to change `admins_id`. This sub-scope must be granted explicitly.",
-      "description_zh": "允许具有 `config` 权限的 Key 修改 `admins_id`。该子权限必须显式授予。",
-      "parent": "config",
-      "sensitive": true
     },
     "chat": {
       "description": "Use chat capabilities and manage ChatUI sessions and projects.",
@@ -185,9 +179,6 @@
         "summary": "Replace the system configuration",
         "operationId": "updateSystemConfig",
         "x-bot-scope": "config",
-        "x-bot-sensitive-scopes": [
-          "config:edit_admin"
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -203,7 +194,7 @@
             "$ref": "#/components/responses/Ok"
           }
         },
-        "description": "**Required scope:** `config`\n\n**Conditional sensitive scope:** `config:edit_admin`"
+        "description": "**Required scope:** `config`"
       }
     },
     "/api/v1/system-config/runtime": {
@@ -260,9 +251,6 @@
         "summary": "Create a configuration profile",
         "operationId": "createConfigProfile",
         "x-bot-scope": "config",
-        "x-bot-sensitive-scopes": [
-          "config:edit_admin"
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -278,7 +266,7 @@
             "$ref": "#/components/responses/Ok"
           }
         },
-        "description": "**Required scope:** `config`\n\n**Conditional sensitive scope:** `config:edit_admin`"
+        "description": "**Required scope:** `config`"
       }
     },
     "/api/v1/config-profiles/{config_id}": {
@@ -308,9 +296,6 @@
         "summary": "Replace a configuration profile",
         "operationId": "updateConfigProfileContent",
         "x-bot-scope": "config",
-        "x-bot-sensitive-scopes": [
-          "config:edit_admin"
-        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/ConfigId"
@@ -331,7 +316,7 @@
             "$ref": "#/components/responses/Ok"
           }
         },
-        "description": "**Required scope:** `config`\n\n**Conditional sensitive scope:** `config:edit_admin`"
+        "description": "**Required scope:** `config`"
       },
       "patch": {
         "tags": [

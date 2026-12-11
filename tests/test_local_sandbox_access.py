@@ -24,6 +24,7 @@ from bot.core.bot_agent_runtime.computer.process_sandbox import (
 )
 from bot.core.bot_agent_runtime.tools.computer_tools import fs, python, shell
 from bot.dashboard.services import stat_service
+from bot.lkm import authz
 
 requires_local_sandbox = pytest.mark.skipif(
     not (sys.platform.startswith("linux") and shutil.which("bwrap")),
@@ -372,9 +373,7 @@ async def test_local_execution_obeys_file_tool_roots(
     secret.write_text("outside content", encoding="utf-8")
     (workspace / "outside-link").symlink_to(secret)
     monkeypatch.setattr(fs, "get_bot_skills_path", lambda: str(installed))
-    monkeypatch.setattr(
-        fs, "get_bot_plugin_path", lambda: str(plugin.parent.parent)
-    )
+    monkeypatch.setattr(fs, "get_bot_plugin_path", lambda: str(plugin.parent.parent))
     monkeypatch.setattr(
         fs, "get_bot_builtin_plugin_path", lambda: str(builtin.parent.parent)
     )
@@ -390,8 +389,10 @@ async def test_local_execution_obeys_file_tool_roots(
     booter = local.LocalBooter()
     monkeypatch.setattr(shell, "get_booter", AsyncMock(return_value=booter))
     monkeypatch.setattr(python, "get_local_booter", lambda: booter)
+    monkeypatch.setattr(
+        authz, "check_platform", AsyncMock(return_value=role == "admin")
+    )
     config = {
-        "admins_id": ["test-user"] if role == "admin" else [],
         "provider_settings": {
             "computer_use_runtime": "local",
             "computer_use_local_permissions": {

@@ -11,7 +11,6 @@ from bot.core.utils.datetime_utils import normalize_datetime_utc
 from .auth_service import (
     ALL_OPEN_API_SCOPES,
     CHAT_ADMIN_SCOPE,
-    CONFIG_EDIT_ADMIN_SCOPE,
     DEFAULT_OPEN_API_SCOPES,
     OPEN_API_SCOPE_INCLUDES,
 )
@@ -79,10 +78,6 @@ class ApiKeyService:
                 invalid_scopes.append(str(scope))
         if invalid_scopes:
             raise ApiKeyServiceError(f"Invalid scopes: {', '.join(invalid_scopes)}")
-        if CONFIG_EDIT_ADMIN_SCOPE in scopes and "config" not in scopes:
-            raise ApiKeyServiceError(
-                f"{CONFIG_EDIT_ADMIN_SCOPE} requires the config scope"
-            )
         if CHAT_ADMIN_SCOPE in scopes and "chat" not in scopes:
             raise ApiKeyServiceError(f"{CHAT_ADMIN_SCOPE} requires the chat scope")
         for scope in tuple(scopes):

@@ -15,6 +15,17 @@ from bot.core.bot_agent_runtime.tools.computer_tools.shell import (
 )
 from bot.core.provider import func_tool_manager as ftm
 from bot.core.provider.func_tool_manager import FunctionToolManager
+from bot.lkm import authz
+
+
+@pytest.fixture(autouse=True)
+def _allow_shell_creator(monkeypatch):
+    """Shell re-checks the creator at exec time; tests run without auth."""
+
+    async def allow(*_args, **_kwargs):
+        return True
+
+    monkeypatch.setattr(authz, "check_platform", allow)
 
 
 @pytest.mark.asyncio
@@ -114,7 +125,10 @@ async def test_local_execute_shell_manages_running_and_closed_results(
                 "provider_settings": {
                     "computer_use_runtime": "local",
                     "computer_use_local_permissions": {
-                        "admin": {"allow_network": allow_network, "filesystem_scope": "workspace"}
+                        "admin": {
+                            "allow_network": allow_network,
+                            "filesystem_scope": "workspace",
+                        }
                     },
                 }
             }
@@ -485,7 +499,11 @@ async def test_shell_session_tool_passes_member_identity_to_session_actions(
             action == "write_line"
         )
         shell.poll_session = AsyncMock(
-            return_value={"session_id": "sh_test", "stdout": "reply", "status": "running"}
+            return_value={
+                "session_id": "sh_test",
+                "stdout": "reply",
+                "status": "running",
+            }
         )
 
     class FakeBooter:

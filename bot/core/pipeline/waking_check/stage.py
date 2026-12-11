@@ -21,6 +21,7 @@ from bot.core.star.filter.ui_action import UIActionFilter
 from bot.core.star.star import star_map
 from bot.core.star.star_handler import EventType, star_handlers_registry
 from bot.core.utils.session_waiter import FILTERS, USER_SESSIONS
+from bot.lkm import authz
 
 from ..context import PipelineContext
 from ..stage import Stage, register_stage
@@ -35,7 +36,7 @@ class WakingCheckStage(Stage):
     2. 机器人的消息被提到了
     3. 以 wake_prefix 前缀开头，并且消息没有以 At 消息段开头
     4. 插件（Star）的 handler filter 通过
-    5. 私聊情况下，位于 admins_id 列表中的管理员的消息（在白名单阶段中）
+    5. 私聊情况下，管理员平台账号的消息（在白名单阶段中）
     """
 
     async def initialize(self, ctx: PipelineContext) -> None:
@@ -103,17 +104,27 @@ class WakingCheckStage(Stage):
         if not preserve_whitespace:
             event.message_str = message_str
         api_key_allow_admin_role = event.get_extra("_api_key_allow_admin_role")
-        for admin_id in (
-            []
-            if event.get_extra("_role_resolved", False)
-            else self.ctx.bot_config["admins_id"]
-        ):
-            if (
-                api_key_allow_admin_role is not False
-                and str(event.get_sender_id()) == admin_id
-            ):
-                event.role = "admin"
-                break
+        if not event.get_extra("_role_resolved", False):
+            platform = authz.platform_key(event.get_platform_name())
+            try:
+                snapshot = await authz.resolve_platform(
+                    platform, str(event.get_sender_id())
+                )
+            except authz.AuthzUnavailable:
+                snapshot = None
+                event.role = "member"
+            if snapshot is not None:
+                if snapshot.get("status") == "disabled":
+                    event.stop_event()
+                    return
+                permissions = list(snapshot.get("permissions") or [])
+                event.set_extra("_platform_permissions", permissions)
+                is_admin = "bot.tool.admin" in permissions
+                event.role = (
+                    "admin"
+                    if is_admin and api_key_allow_admin_role is not False
+                    else "member"
+                )
 
         # 检查 wake
         effective_config = self.ctx.plugin_manager.context.get_config(

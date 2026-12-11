@@ -217,8 +217,12 @@ def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
     from bot.dashboard.api.auth import get_auth_service
 
     service = get_auth_service(request)
-    username = service.config["dashboard"]["username"]
-    return service.generate_jwt(username, auth_source="sso"), username
+    username = str(payload.get("username") or service.config["dashboard"]["username"])
+    user_id = payload.get("sub")
+    return (
+        service.generate_jwt(username, auth_source="sso", user_id=user_id),
+        username,
+    )
 
 
 @router.get("/auth/sso", include_in_schema=False)

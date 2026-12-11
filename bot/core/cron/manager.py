@@ -13,6 +13,7 @@ from apscheduler.triggers.date import DateTrigger
 from bot import logger
 from bot.core.db import BaseDatabase
 from bot.core.db.po import CronJob
+from bot.lkm import authz
 
 if TYPE_CHECKING:
     from bot.core.star.context import Context
@@ -468,18 +469,35 @@ class CronJobManager:
 
         from bot.core.agent_wakeup import wake_main_agent
 
-        cfg = self.ctx.get_config(umo=umo)
-        role = (
-            "admin"
-            if (
-                payload.get("allow_admin_role") is not False
-                and (
-                    payload.get("origin", "tool") == "api"
-                    or payload.get("sender_id") in (cfg.get("admins_id") or [])
-                )
-            )
-            else "member"
-        )
+        role = "member"
+        if payload.get("allow_admin_role") is not False:
+            if payload.get("legacy_admin"):
+                role = "admin"
+            else:
+                snapshot = None
+                required_point = "bot.tool.admin"
+                try:
+                    creator_id = payload.get("creator_user_id")
+                    sender_id = payload.get("sender_id")
+                    if creator_id:
+                        snapshot = await authz.resolve_user(str(creator_id))
+                        # Panel-created jobs need the panel's cron scope.
+                        required_point = "bot.dashboard.system"
+                    elif sender_id:
+                        platform = authz.platform_key(umo.split(":", 1)[0])
+                        snapshot = await authz.resolve_platform(
+                            platform, str(sender_id)
+                        )
+                except authz.AuthzUnavailable:
+                    snapshot = None
+                if snapshot is not None:
+                    if snapshot.get("status") == "disabled":
+                        logger.info(
+                            "Cron job %s skipped: creator is disabled", job.job_id
+                        )
+                        return
+                    if required_point in (snapshot.get("permissions") or []):
+                        role = "admin"
         await wake_main_agent(
             self.ctx,
             umo=umo,

@@ -19,8 +19,19 @@ from bot.dashboard.api import open_api as open_api_routes
 from bot.dashboard.asgi_runtime import FastAPIAppAdapter
 from bot.dashboard.responses import ok
 from bot.dashboard.server import BotDashboard
+from bot.lkm import authz
 
 _TEST_DASHBOARD_PASSWORD = "BotTest123"
+
+
+@pytest.fixture(autouse=True)
+def _stub_admin_names(monkeypatch, core_lifecycle_td):
+    """Reserved webchat usernames now come from auth; keep the test config source."""
+
+    async def names(_platform: str) -> tuple[str, ...]:
+        return ("api-key-test-admin",)
+
+    monkeypatch.setattr(authz, "platform_admin_names", names)
 
 
 async def _create_api_key(
@@ -50,7 +61,6 @@ async def core_lifecycle_td(tmp_path_factory, dashboard_test_config):
     core_lifecycle = BotCoreLifecycle(log_broker, db)
     core_lifecycle.bot_config = dashboard_test_config
     await core_lifecycle.initialize()
-    core_lifecycle.bot_config["admins_id"] = ["api-key-test-admin"]
     generated_password = getattr(
         core_lifecycle.bot_config,
         "_generated_dashboard_password",
@@ -291,7 +301,7 @@ async def test_open_chat_send_auto_session_id_and_username(
     assert missing_username_data["status"] == "error"
     assert missing_username_data["message"] == "Missing key: username"
 
-    admin_username = str(core_lifecycle_td.bot_config["admins_id"][0])
+    admin_username = "api-key-test-admin"
     reserved_admin_res = await test_client.post(
         "/api/v1/chat",
         json={
@@ -338,7 +348,7 @@ async def test_chat_admin_subscope_allows_configured_admin_username(
         "_build_streaming_chat_response",
         fake_chat_response,
     )
-    admin_username = str(core_lifecycle_td.bot_config["admins_id"][0])
+    admin_username = "api-key-test-admin"
 
     response = await test_client.post(
         "/api/v1/chat",
@@ -862,34 +872,15 @@ async def test_open_api_key_scope_normalization(
     assert extra_scope_data["status"] == "ok"
     assert set(extra_scope_data["data"]["scopes"]) == {"mcp", "skill"}
 
-    edit_admin_res = await test_client.post(
+    config_res = await test_client.post(
         "/api/v1/api-keys",
-        json={
-            "name": "config-edit-admin-key",
-            "scopes": ["config", "config:edit_admin"],
-        },
+        json={"name": "config-key", "scopes": ["config"]},
         headers=authenticated_header,
     )
-    edit_admin_data = await edit_admin_res.get_json()
-    assert edit_admin_res.status_code == 200
-    assert edit_admin_data["status"] == "ok"
-    assert set(edit_admin_data["data"]["scopes"]) == {
-        "config",
-        "config:edit_admin",
-        "bot",
-        "provider",
-    }
-
-    orphan_subscope_res = await test_client.post(
-        "/api/v1/api-keys",
-        json={"name": "orphan-edit-admin-key", "scopes": ["config:edit_admin"]},
-        headers=authenticated_header,
-    )
-    orphan_subscope_data = await orphan_subscope_res.get_json()
-    assert orphan_subscope_data["status"] == "error"
-    assert orphan_subscope_data["message"] == (
-        "config:edit_admin requires the config scope"
-    )
+    config_data = await config_res.get_json()
+    assert config_res.status_code == 200
+    assert config_data["status"] == "ok"
+    assert set(config_data["data"]["scopes"]) == {"config", "bot", "provider"}
 
     chat_admin_res = await test_client.post(
         "/api/v1/api-keys",
@@ -909,65 +900,6 @@ async def test_open_api_key_scope_normalization(
     orphan_chat_admin_data = await orphan_chat_admin_res.get_json()
     assert orphan_chat_admin_data["status"] == "error"
     assert orphan_chat_admin_data["message"] == ("chat:admin requires the chat scope")
-
-
-@pytest.mark.asyncio
-async def test_config_edit_admin_subscope_controls_admin_id_changes(
-    app: FastAPIAppAdapter,
-    authenticated_header: dict,
-    core_lifecycle_td: BotCoreLifecycle,
-):
-    """Only the config edit-admin subscope may change administrator IDs."""
-    test_client = app.test_client()
-    config_key, _ = await _create_api_key(
-        app,
-        authenticated_header,
-        scopes=["config"],
-        name_prefix="config-without-edit-admin",
-    )
-    edit_admin_key, _ = await _create_api_key(
-        app,
-        authenticated_header,
-        scopes=["config", "config:edit_admin"],
-        name_prefix="config-with-edit-admin",
-    )
-    config_res = await test_client.get(
-        "/api/v1/system-config",
-        headers={"X-API-Key": config_key},
-    )
-    config_data = await config_res.get_json()
-    original_config = copy.deepcopy(config_data["data"]["config"])
-    changed_config = copy.deepcopy(original_config)
-    changed_config["admins_id"] = [*original_config["admins_id"], "api-admin-test"]
-
-    denied_res = await test_client.put(
-        "/api/v1/system-config",
-        json=changed_config,
-        headers={"X-API-Key": config_key},
-    )
-    denied_data = await denied_res.get_json()
-    assert denied_res.status_code == 403
-    assert denied_data["message"] == (
-        "config:edit_admin scope is required to change admins_id"
-    )
-
-    try:
-        allowed_res = await test_client.put(
-            "/api/v1/system-config",
-            json=changed_config,
-            headers={"X-API-Key": edit_admin_key},
-        )
-        allowed_data = await allowed_res.get_json()
-        assert allowed_res.status_code == 200
-        assert allowed_data["status"] == "ok"
-        assert "api-admin-test" in core_lifecycle_td.bot_config["admins_id"]
-    finally:
-        restore_res = await test_client.put(
-            "/api/v1/system-config",
-            json=original_config,
-            headers=authenticated_header,
-        )
-        assert restore_res.status_code == 200
 
 
 @pytest.mark.asyncio

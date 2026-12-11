@@ -237,7 +237,6 @@ DEFAULT_CONFIG = {
         "internal_keywords": {"enable": True, "extra_keywords": []},
         "baidu_aip": {"enable": False, "app_id": "", "api_key": "", "secret_key": ""},
     },
-    "admins_id": ["lkmbot"],
     "t2i": False,
     "t2i_word_threshold": 150,
     "http_proxy": "",
@@ -3350,11 +3349,6 @@ CONFIG_METADATA_2 = {
             "t2i_word_threshold": {
                 "type": "int",
             },
-            "admins_id": {
-                "type": "list",
-                "_special": "sender_id",
-                "items": {"type": "string"},
-            },
             "http_proxy": {
                 "type": "string",
             },
@@ -4650,19 +4644,6 @@ CONFIG_METADATA_3 = {
     "access_group": {
         "name": "访问控制",
         "metadata": {
-            "admins": {
-                "description": "管理员",
-                "type": "object",
-                "items": {
-                    "admins_id": {
-                        "description": "管理员 ID",
-                        "type": "list",
-                        "_special": "sender_id",
-                        "items": {"type": "string"},
-                        "hint": "给机器人发送 /sid 指令以获取 ID。",
-                    },
-                },
-            },
             "blacklist": {
                 "description": "黑名单",
                 "type": "object",

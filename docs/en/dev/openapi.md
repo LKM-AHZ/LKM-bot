@@ -48,7 +48,7 @@ API Keys can be configured with `scopes`. See the [API Scope–Endpoint Referenc
 If the API Key does not include the required scope for the target endpoint, the request will return `403 Insufficient API key scope`.
 
 - `config` is not selected by default in the WebUI and automatically includes `bot` and `provider`.
-- `config:edit_admin` and `chat:admin` must be granted explicitly and are never inherited from their parent scopes.
+- `chat:admin` must be granted explicitly and is never inherited from its parent scope.
 - Deselecting `bot` or `provider` in the WebUI also removes the dependent `config` scope.
 
 Developer API keys currently support 11 top-level scopes and two sensitive sub-scopes. `tool`, `skills`, `kb`, and `system` are not valid developer API key scopes. Use the singular `skill` scope for `/api/v1/skills/*` endpoints.

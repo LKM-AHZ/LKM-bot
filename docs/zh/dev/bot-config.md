@@ -108,7 +108,6 @@ LKMBot 默认配置如下：
         "internal_keywords": {"enable": True, "extra_keywords": []},
         "baidu_aip": {"enable": False, "app_id": "", "api_key": "", "secret_key": ""},
     },
-    "admins_id": ["bot"],
     "t2i": False,
     "t2i_word_threshold": 150,
     "t2i_strategy": "remote",
@@ -477,12 +476,6 @@ Added in `v4.3.5`
 
 > [!TIP]
 > 如果要启用百度 AI 内容审核，请先 `pip install baidu-aip`。
-
-### `admins_id`
-
-管理员 ID 列表。此外，还可以使用 `/op`, `/deop` 指令来添加或删除管理员。
-
-在 WebUI 的 `配置文件` 中选择机器人使用的配置文件，再进入 `访问控制 → 管理员 → 管理员 ID` 设置。给机器人发送 `/sid` 指令以获取 `UID`。
 
 ### `t2i`
 

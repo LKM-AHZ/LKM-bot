@@ -62,7 +62,6 @@ async def runtime(monkeypatch):
     config["provider_settings"]["wake_prefix"] = "/llm "
     config["provider_settings"]["datetime_system_prompt"] = False
     config["platform_settings"]["unique_session"] = True
-    config["admins_id"] = ["bot"]
     conversation = SimpleNamespace(cid="conversation", history="[]", token_usage=0)
     queue = asyncio.Queue()
     metadata = PlatformMetadata(id="target", name="aiocqhttp", description="Target")
@@ -88,7 +87,9 @@ async def runtime(monkeypatch):
         get_event_queue=lambda: queue,
         get_platform_inst=lambda _: SimpleNamespace(meta=lambda: metadata),
         get_config=lambda **_: config,
-        get_locale=AsyncMock(return_value=config["platform_settings"].get("locale", "zh-CN")),
+        get_locale=AsyncMock(
+            return_value=config["platform_settings"].get("locale", "zh-CN")
+        ),
         bot_config_mgr=SimpleNamespace(
             _create_message_config=lambda _: (copy.deepcopy(config), frozenset())
         ),
@@ -176,7 +177,9 @@ async def runtime(monkeypatch):
             provider=provider,
             request=prepared.request,
             run_context=ContextWrapper(
-                context=SimpleNamespace(event=event, send_to_user=True, _output_turn=None)
+                context=SimpleNamespace(
+                    event=event, send_to_user=True, _output_turn=None
+                )
             ),
             tool_executor=MagicMock(),
             agent_hooks=BaseAgentRunHooks(),
@@ -230,7 +233,9 @@ async def runtime(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("source", ["cron", "background_task", "plugin"])
-async def test_wakeup_output_policy_preserves_explicit_sends_and_history(runtime, source):
+async def test_wakeup_output_policy_preserves_explicit_sends_and_history(
+    runtime, source
+):
     """Keep explicit sends and history when automatic replies are disabled.
 
     Args:
@@ -544,8 +549,12 @@ async def test_background_output_uses_normal_overflow_and_image_handling(
 
     original = native_builder.build_main_agent
     store = database.conversation_store
-    conversation = await store.create(umo="target:FriendMessage:alice", platform_id="target")
-    writer = ConversationEventWriter(store, await store.read(conversation.conversation_id))
+    conversation = await store.create(
+        umo="target:FriendMessage:alice", platform_id="target"
+    )
+    writer = ConversationEventWriter(
+        store, await store.read(conversation.conversation_id)
+    )
 
     async def build(**kwargs):
         result = await original(**kwargs)
@@ -629,7 +638,11 @@ async def test_background_output_uses_normal_overflow_and_image_handling(
     assert output not in json.dumps(history)
     events = await store.events(conversation.conversation_id)
     assert not any(event.type == "context.rebased" for event in events)
-    assert sum(
-        event.type == "message.appended" and event.payload["message"]["role"] == "user"
-        for event in events
-    ) == 1
+    assert (
+        sum(
+            event.type == "message.appended"
+            and event.payload["message"]["role"] == "user"
+            for event in events
+        )
+        == 1
+    )

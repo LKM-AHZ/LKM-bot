@@ -7,15 +7,14 @@ from bot.dashboard.services.open_api_service import (
     OpenApiServiceError,
     OpenApiWebSocketChatBridge,
 )
+from bot.lkm import authz
 
 
 def _service() -> OpenApiService:
     core_lifecycle = SimpleNamespace(
         platform_manager=SimpleNamespace(platform_insts=[]),
         platform_message_history_manager=None,
-        bot_config_mgr=SimpleNamespace(
-            confs={"default": {"admins_id": ["admin-user"]}}
-        ),
+        bot_config_mgr=SimpleNamespace(confs={"default": {}}),
     )
     return OpenApiService(SimpleNamespace(), core_lifecycle)
 
@@ -148,9 +147,14 @@ async def test_run_chat_websocket_handles_control_messages(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_prepare_chat_send_rejects_configured_admin_username():
+async def test_prepare_chat_send_rejects_configured_admin_username(monkeypatch):
     """The shared HTTP/WS boundary must reject administrator impersonation."""
     service = _service()
+
+    async def names(_platform: str) -> tuple[str, ...]:
+        return ("admin-user",)
+
+    monkeypatch.setattr(authz, "platform_admin_names", names)
 
     with pytest.raises(
         OpenApiServiceError,

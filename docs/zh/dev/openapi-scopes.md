@@ -98,11 +98,9 @@ outline: deep
 
 ## `config`
 
-管理配置文件、系统配置和通用配置，但不包含修改 `admins_id` 的能力。
+管理配置文件、系统配置和通用配置。
 
 - **包含权限:** `bot`、`provider`
-
-- **敏感子权限 `config:edit_admin`:** 允许具有 `config` 权限的 Key 修改 `admins_id`。该子权限必须显式授予。
 
 | 方法 | 接口 | 条件性敏感子权限 |
 | --- | --- | --- |
@@ -114,10 +112,10 @@ outline: deep
 | `GET` | `/api/v1/agent-runtimes` | — |
 | `POST` | `/api/v1/bot-types/{bot_type}/registration` | — |
 | `GET` | `/api/v1/config-profiles` | — |
-| `POST` | `/api/v1/config-profiles` | `config:edit_admin` |
+| `POST` | `/api/v1/config-profiles` | — |
 | `GET` | `/api/v1/config-profiles/schema` | — |
 | `GET` | `/api/v1/config-profiles/{config_id}` | — |
-| `PUT` | `/api/v1/config-profiles/{config_id}` | `config:edit_admin` |
+| `PUT` | `/api/v1/config-profiles/{config_id}` | — |
 | `PATCH` | `/api/v1/config-profiles/{config_id}` | — |
 | `DELETE` | `/api/v1/config-profiles/{config_id}` | — |
 | `GET` | `/api/v1/config-routes` | — |
@@ -125,7 +123,7 @@ outline: deep
 | `PUT` | `/api/v1/config-routes/{umo}` | — |
 | `DELETE` | `/api/v1/config-routes/{umo}` | — |
 | `GET` | `/api/v1/system-config` | — |
-| `PUT` | `/api/v1/system-config` | `config:edit_admin` |
+| `PUT` | `/api/v1/system-config` | — |
 | `GET` | `/api/v1/system-config/runtime` | — |
 | `GET` | `/api/v1/system-config/schema` | — |
 

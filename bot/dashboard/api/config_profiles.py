@@ -12,7 +12,6 @@ from bot.dashboard.schemas import (
     ConfigRouteUpsertRequest,
     RenameRequest,
 )
-from bot.dashboard.services.auth_service import CONFIG_EDIT_ADMIN_SCOPE
 from bot.dashboard.services.config_display_service import ConfigDisplayService
 from bot.dashboard.services.config_file_service import ConfigFileService
 from bot.dashboard.services.config_profile_service import ConfigProfileService
@@ -50,22 +49,6 @@ def _model_dict(payload) -> dict[str, Any]:
     return payload.model_dump(exclude_none=True)
 
 
-def _can_edit_admin_ids(auth: AuthContext) -> bool:
-    """Return whether an authenticated caller may change administrator IDs.
-
-    Args:
-        auth: Authentication context for the current request.
-
-    Returns:
-        True for dashboard users or API keys with the dedicated subscope.
-    """
-    return (
-        auth.via != "api_key"
-        or "*" in auth.scopes
-        or CONFIG_EDIT_ADMIN_SCOPE in auth.scopes
-    )
-
-
 @router.get("/config-profiles/schema")
 async def get_config_profile_schema(
     _auth: AuthContext = Depends(require_config_scope),
@@ -82,20 +65,16 @@ async def list_config_profiles(
     return ok(service.list_profiles())
 
 
-@router.post(
-    "/config-profiles",
-    openapi_extra={"x-bot-sensitive-scopes": [CONFIG_EDIT_ADMIN_SCOPE]},
-)
+@router.post("/config-profiles")
 async def create_config_profile(
     payload: ConfigProfileCreateRequest,
-    auth: AuthContext = Depends(require_config_scope),
+    _auth: AuthContext = Depends(require_config_scope),
     service: ConfigProfileService = Depends(get_service),
 ):
     return ok(
         await service.create_profile(
             payload.name,
             payload.config,
-            allow_admin_id_change=_can_edit_admin_ids(auth),
         ),
         "创建成功",
     )
@@ -110,22 +89,18 @@ async def get_config_profile(
     return ok(service.get_profile(config_id))
 
 
-@router.put(
-    "/config-profiles/{config_id}",
-    openapi_extra={"x-bot-sensitive-scopes": [CONFIG_EDIT_ADMIN_SCOPE]},
-)
+@router.put("/config-profiles/{config_id}")
 async def update_config_profile(
     config_id: str,
     payload: ConfigContentRequest,
     request: Request,
-    auth: AuthContext = Depends(require_config_scope),
+    _auth: AuthContext = Depends(require_config_scope),
     service: ConfigProfileService = Depends(get_service),
 ):
     message = await service.update_profile(
         config_id,
         _model_dict(payload),
         two_factor_code=request.headers.get("X-2FA-Code"),
-        allow_admin_id_change=_can_edit_admin_ids(auth),
     )
     return ok(message=message or "保存成功")
 
@@ -175,21 +150,17 @@ async def get_system_config_runtime(
     return ok(await service.get_configs())
 
 
-@router.put(
-    "/system-config",
-    openapi_extra={"x-bot-sensitive-scopes": [CONFIG_EDIT_ADMIN_SCOPE]},
-)
+@router.put("/system-config")
 async def update_system_config(
     payload: ConfigContentRequest,
     request: Request,
-    auth: AuthContext = Depends(require_config_scope),
+    _auth: AuthContext = Depends(require_config_scope),
     service: ConfigProfileService = Depends(get_service),
 ):
     message = await service.update_profile(
         "default",
         _model_dict(payload),
         two_factor_code=request.headers.get("X-2FA-Code"),
-        allow_admin_id_change=_can_edit_admin_ids(auth),
     )
     return ok(message=message or "保存成功")
 

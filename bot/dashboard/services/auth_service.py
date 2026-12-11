@@ -59,7 +59,6 @@ from bot.lkm.account_auth import (
 )
 
 CHAT_ADMIN_SCOPE = "chat:admin"
-CONFIG_EDIT_ADMIN_SCOPE = "config:edit_admin"
 
 DEFAULT_OPEN_API_SCOPES = (
     "bot",
@@ -75,11 +74,7 @@ DEFAULT_OPEN_API_SCOPES = (
     "skill",
 )
 
-ALL_OPEN_API_SCOPES = (
-    *DEFAULT_OPEN_API_SCOPES,
-    CHAT_ADMIN_SCOPE,
-    CONFIG_EDIT_ADMIN_SCOPE,
-)
+ALL_OPEN_API_SCOPES = (*DEFAULT_OPEN_API_SCOPES, CHAT_ADMIN_SCOPE)
 
 OPEN_API_SCOPE_INCLUDES = {
     "config": ("bot", "provider"),
@@ -321,6 +316,7 @@ class AuthService:
 
         mode = auth_mode(self.config)
         auth_source = "password"
+        login_user_id: str | None = None
         login_verified = False
         if mode in {"local", "both"}:
             login_verified = req_username == username and verify_dashboard_password(
@@ -350,6 +346,7 @@ class AuthService:
                     return self.error("需要社区管理员权限", status_code=403)
                 login_verified = True
                 auth_source = "community"
+                login_user_id = identity.get("user_id")
 
         if not login_verified:
             await asyncio.sleep(3)
@@ -410,7 +407,9 @@ class AuthService:
             logger.warning("为了保证安全，请尽快修改默认密码。")
         if password_change_required and not self.demo_mode:
             change_pwd_hint = True
-        token = self.generate_jwt(username, auth_source=auth_source)
+        token = self.generate_jwt(
+            username, auth_source=auth_source, user_id=login_user_id
+        )
         result = AuthServiceResult(
             data={
                 "token": token,
@@ -485,11 +484,19 @@ class AuthService:
 
         return AuthServiceResult(message="Updated account successfully")
 
-    def generate_jwt(self, username: str, *, auth_source: str = "password"):
+    def generate_jwt(
+        self,
+        username: str,
+        *,
+        auth_source: str = "password",
+        user_id: str | None = None,
+    ):
         payload = {
             "username": username,
             "exp": datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=7),
         }
+        if user_id:
+            payload["uid"] = str(user_id)
         if auth_source != "password":
             payload["auth_source"] = auth_source
         jwt_token = self.config["dashboard"].get("jwt_secret", None)

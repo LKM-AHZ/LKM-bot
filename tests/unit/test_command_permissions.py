@@ -40,6 +40,25 @@ def test_permission_matrix(permission, group, admin, isolated):
     )
 
 
+def test_permission_filter_uses_platform_points():
+    event = MagicMock()
+    event.get_group_id.return_value = ""
+    event.is_admin.return_value = False
+    event.get_extra.side_effect = {"_platform_permissions": ["bot.command.member"]}.get
+
+    assert PermissionTypeFilter(PermissionType.MEMBER).filter(event, {})
+    assert not PermissionTypeFilter(PermissionType.ADMIN).filter(event, {})
+
+
+def test_disabled_platform_account_denies_member_commands():
+    event = MagicMock()
+    event.get_group_id.return_value = ""
+    event.is_admin.return_value = True
+    event.get_extra.side_effect = {"_platform_permissions": []}.get
+
+    assert not PermissionTypeFilter(PermissionType.MEMBER).filter(event, {})
+
+
 def test_shared_group_permission_requires_actual_isolation():
     event = MagicMock()
     event.get_group_id.return_value = "group"

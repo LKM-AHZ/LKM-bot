@@ -26,6 +26,8 @@ from bot.dashboard.services.auth_service import (
     AuthService,
     AuthServiceResult,
 )
+from bot.lkm import authz, sso
+from bot.lkm.account_auth import auth_mode
 from bot.lkm.base_path import dashboard_cookie_path
 
 DESKTOP_SESSION_HEADER = "X-LKMBot-Desktop-Session"
@@ -39,6 +41,7 @@ class AuthContext:
     scopes: list[str]
     api_key_id: str | None = None
     via: str = "jwt"
+    user_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -198,7 +201,58 @@ async def require_scope(request: Request, scope: str) -> AuthContext:
     username = payload.get("username")
     if not isinstance(username, str) or not username.strip():
         raise ApiError("Invalid token", status_code=401)
-    return AuthContext(username=username, scopes=["*"], via="jwt")
+    uid = payload.get("uid")
+    if not isinstance(uid, str) or not uid.strip():
+        if _local_dev_mode(request):
+            return AuthContext(username=username, scopes=["*"], via="jwt")
+        raise ApiError("Insufficient permission", status_code=403)
+    try:
+        snapshot = await authz.resolve_user(uid)
+    except authz.AuthzUnavailable as exc:
+        raise ApiError("Authorization unavailable", status_code=503) from exc
+    permissions = snapshot.get("permissions") or []
+    if scope_to_permission(scope) not in permissions:
+        raise ApiError("Insufficient permission", status_code=403)
+    return AuthContext(username=username, scopes=["*"], via="jwt", user_id=uid)
+
+
+def scope_to_permission(scope: str) -> str:
+    """Map an existing dashboard scope to its auth permission point."""
+    return f"bot.dashboard.{scope.replace(':', '.')}"
+
+
+def _local_dev_mode(request: Request) -> bool:
+    """Allow uid-less sessions only for the standalone local panel."""
+    service = get_auth_service(request)
+    return auth_mode(service.config) == "local" and sso._load_sso_public_key() is None
+
+
+async def _current_permissions(request: Request) -> list[str]:
+    token = _extract_dashboard_jwt(request)
+    if not token:
+        raise ApiError("未授权", status_code=401)
+    try:
+        payload = jwt.decode(token, request.app.state.jwt_secret, algorithms=["HS256"])
+    except jwt.ExpiredSignatureError as exc:
+        raise ApiError("Token 过期", status_code=401) from exc
+    except jwt.InvalidTokenError as exc:
+        raise ApiError("Token 无效", status_code=401) from exc
+    uid = payload.get("uid")
+    if not isinstance(uid, str) or not uid.strip():
+        if _local_dev_mode(request):
+            return ["*"]
+        raise ApiError("Insufficient permission", status_code=403)
+    try:
+        snapshot = await authz.resolve_user(uid)
+    except authz.AuthzUnavailable as exc:
+        raise ApiError("Authorization unavailable", status_code=503) from exc
+    return list(snapshot.get("permissions") or [])
+
+
+@router.get("/auth/permissions")
+async def dashboard_permissions(request: Request) -> dict[str, list[str]]:
+    """Expose the panel user's permission points for menu gating."""
+    return {"permissions": await _current_permissions(request)}
 
 
 def get_auth_service(request: Request) -> AuthService:
@@ -427,7 +481,18 @@ async def session(
     返回体与 ``/auth/login`` 同形，密码升级类提示一律 false（SSO/水合不涉及面板密码强度）。
     """
     service = get_auth_service(request)
-    token = service.generate_jwt(username, auth_source="session")
+    user_id = None
+    if raw_token := _extract_dashboard_jwt(request):
+        try:
+            claims = jwt.decode(
+                raw_token, request.app.state.jwt_secret, algorithms=["HS256"]
+            )
+        except jwt.InvalidTokenError:
+            claims = {}
+        candidate = claims.get("uid")
+        if isinstance(candidate, str) and candidate.strip():
+            user_id = candidate
+    token = service.generate_jwt(username, auth_source="session", user_id=user_id)
     response = JSONResponse(
         {
             "status": "ok",

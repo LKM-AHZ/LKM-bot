@@ -86,33 +86,19 @@ class ConfigProfileService:
         self,
         name: str | None,
         config: dict | None,
-        *,
-        allow_admin_id_change: bool = True,
     ) -> dict:
-        """Create a config profile with explicit admin-ID permission.
+        """Create a config profile.
 
         Args:
             name: Display name for the new profile.
             config: Optional initial config content.
-            allow_admin_id_change: Whether caller may define non-default admin IDs.
 
         Returns:
             Identifier of the created config profile.
 
         Raises:
-            ApiError: If caller attempts to define administrator IDs without scope.
             ValueError: If configuration validation fails.
         """
-        if (
-            not allow_admin_id_change
-            and isinstance(config, dict)
-            and config.get("admins_id", DEFAULT_CONFIG.get("admins_id"))
-            != DEFAULT_CONFIG.get("admins_id")
-        ):
-            raise ApiError(
-                "config:edit_admin scope is required to change admins_id",
-                status_code=403,
-            )
         profile_config = copy.deepcopy(config or DEFAULT_CONFIG)
         if "agent_runner" in profile_config:
             profile_config["agent_runner"] = normalize_agent_runner(
@@ -174,21 +160,19 @@ class ConfigProfileService:
         config: dict,
         *,
         two_factor_code: str | None = None,
-        allow_admin_id_change: bool = True,
     ) -> str | None:
-        """Update a config profile with explicit admin-ID permission.
+        """Update a config profile.
 
         Args:
             config_id: Identifier of the profile to update.
             config: Complete replacement config content.
             two_factor_code: Optional TOTP code for protected dashboard changes.
-            allow_admin_id_change: Whether caller may change administrator IDs.
 
         Returns:
             Success message, optionally including a connectivity warning.
 
         Raises:
-            ApiError: If admin IDs change without permission or TOTP is invalid.
+            ApiError: If protected changes lack a valid TOTP code.
             ValueError: If the profile does not exist or validation fails.
         """
         if config_id not in self.acm.confs:
@@ -200,15 +184,6 @@ class ConfigProfileService:
                 config[key] = default_conf.get(key, [])
 
         current_config = self.acm.confs[config_id]
-        if (
-            not allow_admin_id_change
-            and "admins_id" in config
-            and config.get("admins_id") != current_config.get("admins_id")
-        ):
-            raise ApiError(
-                "config:edit_admin scope is required to change admins_id",
-                status_code=403,
-            )
         protected_2fa_changed = config_service._protected_2fa_config_changed(
             current_config, config
         )

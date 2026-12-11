@@ -89,7 +89,6 @@ async def waking_stage(monkeypatch):
     await stage.initialize(
         SimpleNamespace(
             bot_config={
-                "admins_id": [],
                 "wake_prefix": ["/"],
                 "platform_settings": {},
             },

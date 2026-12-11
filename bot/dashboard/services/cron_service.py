@@ -51,7 +51,9 @@ class CronService:
             logger.error(traceback.format_exc())
             raise CronServiceError(f"Failed to list jobs: {exc!s}") from exc
 
-    async def create_job(self, payload: object) -> dict:
+    async def create_job(
+        self, payload: object, *, creator_user_id: str | None = None
+    ) -> dict:
         try:
             cron_mgr = self._get_cron_manager()
             if not isinstance(payload, dict):
@@ -93,6 +95,8 @@ class CronService:
                 "run_at": run_at,
                 "origin": "api",
             }
+            if creator_user_id:
+                job_payload["creator_user_id"] = creator_user_id
 
             job = await cron_mgr.add_active_job(
                 name=name,

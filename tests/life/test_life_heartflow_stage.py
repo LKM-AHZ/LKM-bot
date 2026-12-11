@@ -264,7 +264,6 @@ def _waking_context() -> SimpleNamespace:
             "ignore_bot_self_message": False,
             "ignore_at_all": False,
         },
-        "admins_id": [],
         "wake_prefix": ["/"],
         "disable_builtin_commands": False,
     }

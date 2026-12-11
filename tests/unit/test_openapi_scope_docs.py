@@ -44,10 +44,6 @@ def test_public_openapi_documents_sensitive_subscopes() -> None:
         "**Required scope:** `chat`\n\n**Conditional sensitive scope:** `chat:admin`"
     )
 
-    system_config_update = spec["paths"]["/api/v1/system-config"]["put"]
-    assert system_config_update["x-bot-sensitive-scopes"] == ["config:edit_admin"]
-    assert "`config:edit_admin`" in system_config_update["description"]
-
 
 def test_scope_reference_lists_every_supported_scope() -> None:
     spec = filter_public_openapi(load_yaml(SPEC_PATH))

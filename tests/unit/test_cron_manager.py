@@ -15,6 +15,7 @@ from bot.core.cron.manager import (
 )
 from bot.core.db.po import CronJob
 from bot.core.platform.platform_metadata import PlatformMetadata
+from bot.lkm import authz
 
 
 @pytest.fixture
@@ -38,7 +39,7 @@ def mock_context():
             id="test", name="test_platform", description="Test"
         )
     )
-    ctx.get_config = MagicMock(return_value={"admins_id": []})
+    ctx.get_config = MagicMock(return_value={})
     ctx.conversation_manager = MagicMock()
     return ctx
 
@@ -680,13 +681,20 @@ class TestRunActiveAgentJob:
         allow_admin_role,
         still_admin,
     ):
-        """Saved restrictions cap the role resolved from current administrator IDs."""
+        """Saved restrictions cap the role resolved from the current account."""
         wake = AsyncMock()
         monkeypatch.setattr("bot.core.agent_wakeup.wake_main_agent", wake)
         cron_manager.ctx = mock_context
-        mock_context.get_config.return_value = {
-            "admins_id": ["alice"] if still_admin else [],
-        }
+        monkeypatch.setattr(
+            authz,
+            "resolve_platform",
+            AsyncMock(
+                return_value={
+                    "status": "active",
+                    "permissions": ["bot.tool.admin"] if still_admin else [],
+                }
+            ),
+        )
         sample_cron_job.payload = {
             "session": "target:GroupMessage:group-id",
             "sender_id": "alice",
@@ -744,11 +752,23 @@ class TestRunActiveAgentJob:
         wake = AsyncMock()
         monkeypatch.setattr("bot.core.agent_wakeup.wake_main_agent", wake)
         cron_manager.ctx = mock_context
+        monkeypatch.setattr(
+            authz,
+            "resolve_user",
+            AsyncMock(
+                return_value={
+                    "status": "active",
+                    "permissions": ["bot.dashboard.system"],
+                }
+            ),
+        )
         sample_cron_job.payload = {
             "session": "target:GroupMessage:group-id",
             "note": "Continue the scheduled task.",
             "origin": origin,
         }
+        if origin == "api":
+            sample_cron_job.payload["creator_user_id"] = "creator"
         sample_cron_job.job_type = "active_agent"
         mock_db.get_cron_job.return_value = sample_cron_job
         await cron_manager._run_job(sample_cron_job.job_id)
@@ -761,6 +781,47 @@ class TestRunActiveAgentJob:
         assert "Continue the scheduled task." in kwargs["user_prompt"]
         assert kwargs["user_prompt"].startswith("<system_reminder>\n")
         assert kwargs["user_prompt"].endswith("\n</system_reminder>")
+
+    @pytest.mark.asyncio
+    async def test_disabled_creator_skips_job(
+        self, cron_manager, sample_cron_job, mock_context, monkeypatch
+    ):
+        """A disabled platform account must not execute its scheduled work."""
+        wake = AsyncMock()
+        monkeypatch.setattr("bot.core.agent_wakeup.wake_main_agent", wake)
+        cron_manager.ctx = mock_context
+        monkeypatch.setattr(
+            authz,
+            "resolve_platform",
+            AsyncMock(return_value={"status": "disabled", "permissions": []}),
+        )
+        sample_cron_job.payload = {
+            "session": "target:GroupMessage:group-id",
+            "sender_id": "alice",
+            "origin": "tool",
+        }
+        await cron_manager._run_active_agent_job(
+            sample_cron_job, datetime(2026, 11, 1, tzinfo=UTC)
+        )
+        wake.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_legacy_api_job_keeps_admin_role(
+        self, cron_manager, sample_cron_job, mock_context, monkeypatch
+    ):
+        """Jobs migrated without a creator keep their previous admin semantics."""
+        wake = AsyncMock()
+        monkeypatch.setattr("bot.core.agent_wakeup.wake_main_agent", wake)
+        cron_manager.ctx = mock_context
+        sample_cron_job.payload = {
+            "session": "target:GroupMessage:group-id",
+            "origin": "api",
+            "legacy_admin": True,
+        }
+        await cron_manager._run_active_agent_job(
+            sample_cron_job, datetime(2026, 11, 1, tzinfo=UTC)
+        )
+        assert wake.await_args.kwargs["role"] == "admin"
 
     """Tests for _run_basic_job method."""
 

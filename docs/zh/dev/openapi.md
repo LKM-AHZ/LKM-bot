@@ -48,7 +48,7 @@ X-API-Key: abk_xxx
 如果 API Key 未包含目标接口所需 scope，请求会返回 `403 Insufficient API key scope`。
 
 - `config` 在 WebUI 中默认不选中，并自动包含 `bot` 和 `provider`。
-- `config:edit_admin` 和 `chat:admin` 必须显式授予，不会随父 scope 隐式获得。
+- `chat:admin` 必须显式授予，不会随父 scope 隐式获得。
 - WebUI 中取消 `bot` 或 `provider` 时，会同步取消依赖它们的 `config`。
 
 当前开发者 API Key 开放 11 个顶级 scope 和 2 个敏感子权限。`tool`、`skills`、`kb`、`system` 暂不支持作为开发者 API Key scope。`/api/v1/skills/*` 接口使用单数 `skill` scope，不使用复数 `skills`。
