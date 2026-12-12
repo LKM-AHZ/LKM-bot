@@ -15,7 +15,8 @@ from bot import logger
 from bot.core.db import BaseDatabase
 from bot.core.db.po import CronJob
 from bot.core.distributed.lease import Lease
-from bot.core.distributed.runtime import consume_once, enabled as distributed_enabled
+from bot.core.distributed.runtime import consume_once
+from bot.core.distributed.runtime import enabled as distributed_enabled
 from bot.lkm import authz
 
 if TYPE_CHECKING:

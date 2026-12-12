@@ -5,11 +5,10 @@ import os
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-
-from filelock import FileLock
 from typing import TYPE_CHECKING
 
 import numpy as np
+from filelock import FileLock
 
 if TYPE_CHECKING:
     import faiss

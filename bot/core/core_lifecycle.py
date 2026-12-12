@@ -343,8 +343,8 @@ class BotCoreLifecycle:
         self.curr_tasks: list[asyncio.Task] = []
 
         # 根据配置实例化各个平台适配器
-        from bot.core.distributed.runtime import enabled
         from bot.core.distributed.configuration import watch_configuration
+        from bot.core.distributed.runtime import enabled
 
         if enabled():
             self.curr_tasks.append(asyncio.create_task(watch_configuration(self), name="bot-shared-config"))

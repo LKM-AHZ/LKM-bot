@@ -12,8 +12,8 @@ from sqlalchemy import delete, desc, func, select
 from sqlmodel import col
 
 from bot import logger
-from bot.core.db.dialect import upsert
 from bot.core.db import BaseDatabase
+from bot.core.db.dialect import upsert
 from bot.life.common import ensure_tables
 from bot.life.config import PersonConfig
 from bot.life.person.models import LifePerson, LifePersonFact, LifePersonProfile

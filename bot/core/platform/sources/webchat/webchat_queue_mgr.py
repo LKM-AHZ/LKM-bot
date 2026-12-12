@@ -5,7 +5,12 @@ import uuid
 from collections.abc import Awaitable, Callable
 
 from bot import logger
-from bot.core.distributed.runtime import enabled, redis_client, state_key, sync_redis_client
+from bot.core.distributed.runtime import (
+    enabled,
+    redis_client,
+    state_key,
+    sync_redis_client,
+)
 
 
 class WebChatQueueMgr:

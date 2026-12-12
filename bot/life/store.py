@@ -17,8 +17,8 @@ from sqlalchemy import delete, desc, func, select
 from sqlmodel import col
 
 from bot import logger
-from bot.core.db.dialect import json_value, upsert
 from bot.core.db import BaseDatabase
+from bot.core.db.dialect import json_value, upsert
 from bot.core.db.po import PlatformMessageHistory
 from bot.life.common import ensure_tables, to_unix_seconds, umo_group_id
 from bot.life.models import LifeOutbound

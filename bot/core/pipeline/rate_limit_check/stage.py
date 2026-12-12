@@ -3,8 +3,8 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta
 
 from bot.core import logger
-from bot.core.distributed.runtime import enabled, rate_limit
 from bot.core.config.bot_config import RateLimitStrategy
+from bot.core.distributed.runtime import enabled, rate_limit
 from bot.core.platform.bot_message_event import BotMessageEvent
 
 from ..context import PipelineContext

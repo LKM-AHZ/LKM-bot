@@ -14,8 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, delete, desc, func, or_, select, text, update
 
 from bot.core.db import BaseDatabase
-from bot.core.db.dialect import begin_write, conversation_text, json_items, json_value, upsert
 from bot.core.db.conversation import main_conversation_filter
+from bot.core.db.dialect import (
+    begin_write,
+    conversation_text,
+    json_items,
+    json_value,
+    upsert,
+)
 from bot.core.db.migration.migra_conversation_events import migrate_conversations
 from bot.core.db.po import (
     ApiKey,

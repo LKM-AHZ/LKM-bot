@@ -10,8 +10,8 @@ from typing import Any
 from sqlalchemy import desc, func, select
 from sqlmodel import col
 
-from bot.core.db.dialect import upsert
 from bot.core.db import BaseDatabase
+from bot.core.db.dialect import upsert
 from bot.life.common import CursorStoreMixin, delete_rows, ensure_tables, get_row
 from bot.life.expression.models import LifeExpression, LifeExpressionCursor
 

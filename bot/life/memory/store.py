@@ -24,8 +24,8 @@ from sqlalchemy import delete, desc, func, or_, select
 from sqlmodel import col
 
 from bot import logger
-from bot.core.db.dialect import upsert
 from bot.core.db import BaseDatabase
+from bot.core.db.dialect import upsert
 from bot.life.common import (
     CursorStoreMixin,
     cosine,

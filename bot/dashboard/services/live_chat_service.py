@@ -16,8 +16,13 @@ from starlette.websockets import WebSocketDisconnect
 
 from bot import logger
 from bot.core import sp
-from bot.core.distributed.runtime import enabled, redis_client, state_key, sync_redis_client
 from bot.core.core_lifecycle import BotCoreLifecycle
+from bot.core.distributed.runtime import (
+    enabled,
+    redis_client,
+    state_key,
+    sync_redis_client,
+)
 from bot.core.platform.sources.webchat.message_parts_helper import (
     build_webchat_message_parts,
     create_attachment_part_from_existing_file,

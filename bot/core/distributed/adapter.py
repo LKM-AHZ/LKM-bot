@@ -7,8 +7,8 @@ import time
 import uuid
 
 from bot.core.distributed.lease import Lease
-from bot.core.distributed.runtime import consume_once, redis_client, state_key
 from bot.core.distributed.messages import restore_components
+from bot.core.distributed.runtime import consume_once, redis_client, state_key
 from bot.core.message.message_event_result import MessageChain
 from bot.core.platform.message_session import MessageSession
 

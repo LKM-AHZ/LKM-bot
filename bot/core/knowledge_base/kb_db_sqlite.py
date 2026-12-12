@@ -3,12 +3,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sqlalchemy import delete, event, func, select, text, update
-
-from bot.core.db.dialect import SCHEMA_LOCK
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import col, desc
 
 from bot.core import logger
+from bot.core.db.dialect import SCHEMA_LOCK
 from bot.core.knowledge_base.models import (
     BaseKBModel,
     KBDocument,

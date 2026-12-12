@@ -15,7 +15,6 @@ from sqlalchemy.orm.attributes import flag_modified
 from sqlmodel import col, delete, func, select, text, update
 
 from bot.core.db.dialect import begin_write, conversation_text, json_items, json_value
-
 from bot.core.db.po import (
     ConversationEvent,
     ConversationRead,

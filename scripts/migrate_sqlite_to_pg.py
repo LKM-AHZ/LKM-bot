@@ -103,7 +103,7 @@ def normalize_row(row, table):
     Returns:
         Typed column values; unknown source columns cause an explicit failure.
     """
-    from sqlalchemy import Boolean, DateTime, JSON
+    from sqlalchemy import JSON, Boolean, DateTime
 
     unknown = set(row) - set(table.c.keys())
     if unknown:
@@ -178,10 +178,12 @@ async def import_file(path: Path, engine, *, batch_size: int, schema: str | None
                         source_digest.update((expected + "\n").encode())
                         target_digest.update((observed + "\n").encode())
                         count += 1
-                    await connection.execute(text("""INSERT INTO public.bot_import_progress(source,table_name,imported_rows)
-                        VALUES (:source,:table,:count) ON CONFLICT(source,table_name)
-                        DO UPDATE SET imported_rows=excluded.imported_rows,updated_at=now()"""),
-                        {"source": hashlib.sha256(str(path.resolve()).encode()).hexdigest(), "table": (schema or "public")+"."+name, "count": count})
+                await connection.execute(text("""INSERT INTO public.bot_import_progress(source,table_name,imported_rows)
+                    VALUES (:source,:table,:count) ON CONFLICT(source,table_name)
+                    DO UPDATE SET imported_rows=excluded.imported_rows,updated_at=now()"""),
+                    {"source": await asyncio.to_thread(
+                        lambda: hashlib.sha256(str(path.resolve()).encode()).hexdigest()),
+                     "table": (schema or "public")+"."+name, "count": count})
             async with engine.begin() as connection:
                 target_count = await connection.scalar(select(func.count()).select_from(table))
                 if target_count != count and name != "button_callbacks":
@@ -243,7 +245,9 @@ async def migrate(args):
                     with closing(read_only(path)) as source:
                         if "documents" not in inventory(source):
                             continue
-                    from bot.core.db.vec_db.faiss_impl.document_storage import BaseDocModel
+                    from bot.core.db.vec_db.faiss_impl.document_storage import (
+                        BaseDocModel,
+                    )
 
                     relative = path.resolve().relative_to(data_path).as_posix()
                     schema = "bot_vec_" + hashlib.sha256(relative.encode()).hexdigest()[:24]

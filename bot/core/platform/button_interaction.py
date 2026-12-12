@@ -11,8 +11,8 @@ from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 
-from bot.core.message.components import JSONValue
 from bot.core.db.sync_store import shared_state_connection
+from bot.core.message.components import JSONValue
 
 BUTTON_CALLBACK_PREFIX = "bot:"
 BUTTON_ACTION_EXPIRED_MESSAGE = (

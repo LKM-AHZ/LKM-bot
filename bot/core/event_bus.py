@@ -15,9 +15,9 @@ from asyncio import Queue
 from collections.abc import Callable
 
 from bot.core import logger
-from bot.core.distributed.runtime import consume_once, enabled
 from bot.core.bot_config_mgr import BotConfigManager
 from bot.core.config import BotConfig
+from bot.core.distributed.runtime import consume_once, enabled
 from bot.core.pipeline.scheduler import PipelineScheduler
 from bot.core.platform.message_type import MessageType
 

@@ -21,11 +21,10 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 from sqlalchemy import delete, select, text
-
-from bot.core.db.dialect import SCHEMA_LOCK
 from sqlmodel import col
 
 from bot import logger
+from bot.core.db.dialect import SCHEMA_LOCK
 from bot.core.provider.entities import ProviderType
 from bot.core.umo_alias import parse_umo
 

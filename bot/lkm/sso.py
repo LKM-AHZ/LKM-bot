@@ -40,8 +40,8 @@ import jwt
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from bot.lkm.base_path import dashboard_base_path
 from bot.core.distributed.runtime import consume_once, enabled
+from bot.lkm.base_path import dashboard_base_path
 
 
 def _log() -> Any:

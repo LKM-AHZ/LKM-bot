@@ -4,9 +4,9 @@ from asyncio import Queue
 from dataclasses import dataclass
 
 from bot.core import db_helper, logger
+from bot.core.config.bot_config import BotConfig
 from bot.core.distributed.adapter import AdapterLeadership
 from bot.core.distributed.runtime import enabled
-from bot.core.config.bot_config import BotConfig
 from bot.core.log import log_context
 from bot.core.star.star_handler import EventType, star_handlers_registry, star_map
 from bot.core.utils.webhook_utils import ensure_platform_webhook_config
