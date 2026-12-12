@@ -88,46 +88,29 @@ async def test_unconfigured_raises(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_stale_snapshot_is_used_when_auth_fails(monkeypatch):
+async def test_expired_admin_snapshot_is_rejected_and_evicted_when_auth_fails(
+    monkeypatch,
+):
     clock = [1000.0]
     monkeypatch.setattr(authz, "_now", lambda: clock[0])
-    calls = {"count": 0}
+    calls = 0
 
     async def fake_request(method, path, **kwargs):
-        calls["count"] += 1
-        if calls["count"] == 1:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
             return _snapshot(["bot.tool.admin"])
         raise authz.AuthzUnavailable("down")
 
     monkeypatch.setattr(authz, "_request", fake_request)
-
     await authz.resolve_platform("qq", "1")
-    clock[0] += 61
-    snapshot = await authz.resolve_platform("qq", "1")
-
-    assert snapshot["permissions"] == ["bot.tool.admin"]
-    assert calls["count"] == 2
-
-
-@pytest.mark.asyncio
-@pytest.mark.asyncio
-async def test_stale_snapshot_expires_after_cap(monkeypatch):
-    clock = [1000.0]
-    monkeypatch.setattr(authz, "_now", lambda: clock[0])
-    calls = {"count": 0}
-
-    async def fake_request(method, path, **kwargs):
-        calls["count"] += 1
-        if calls["count"] == 1:
-            return _snapshot(["bot.tool.admin"])
-        raise authz.AuthzUnavailable("down")
-
-    monkeypatch.setattr(authz, "_request", fake_request)
-
-    await authz.resolve_platform("qq", "1")
-    clock[0] += authz._STALE_MAX_SECONDS + 1
+    clock[0] += 59
+    assert await authz.check_platform("qq", "1", "bot.tool.admin")
+    clock[0] += 1
     with pytest.raises(authz.AuthzUnavailable):
         await authz.resolve_platform("qq", "1")
+    assert ("platform", "qq", "1") not in authz._cache
+    assert calls == 2
 
 
 @pytest.mark.asyncio
@@ -172,3 +155,31 @@ async def test_platform_admin_names_filters_active_admins(monkeypatch):
     assert names == ("alice",)
     assert calls[0][2]["params"]["role"] == "platform:admin"
     assert calls[0][2]["params"]["status"] == "active"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [403, 409, 422])
+async def test_platform_management_preserves_auth_business_status(monkeypatch, status):
+    import httpx
+
+    from bot.dashboard.api import platform_accounts
+    from bot.dashboard.api.auth import AuthContext
+    from bot.dashboard.responses import ApiError
+
+    def reject(request):
+        return httpx.Response(status, json={"message": "Business rejection"})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(authz, "_config", lambda: ("http://auth", "internal"))
+    monkeypatch.setattr(
+        authz.httpx,
+        "AsyncClient",
+        lambda **kw: real_client(**kw, transport=httpx.MockTransport(reject)),
+    )
+    with pytest.raises(ApiError) as result:
+        await platform_accounts.create_platform_account(
+            {"platform": "discord", "platform_user_id": "1"},
+            AuthContext(username="admin", scopes=["*"], user_id="actor"),
+        )
+    assert result.value.status_code == status
+    assert result.value.data == {"message": "Business rejection"}

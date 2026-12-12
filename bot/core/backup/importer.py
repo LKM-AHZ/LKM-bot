@@ -593,13 +593,12 @@ class BotImporter:
 
         from sqlalchemy import text
 
+        from bot.core.db.dialect import begin_write
         from bot.core.db.migration.migra_conversation_events import (
             linearize_legacy_events,
             migrate_conversations,
         )
-        from bot.core.db.dialect import begin_write
-
-from bot.core.db.po import ConversationV2
+        from bot.core.db.po import ConversationV2
 
         if data.get("conversations") and data.get("conversations_v3"):
             raise ValueError("Backup contains ambiguous V2 and V3 conversations")

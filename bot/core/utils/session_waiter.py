@@ -6,15 +6,15 @@ import copy
 import functools
 import json
 import sys
-import uuid
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import bot.core.message.components as Comp
-from bot.core.platform import BotMessageEvent
 from bot.core.distributed.lease import Lease
 from bot.core.distributed.runtime import enabled, state_key, sync_redis_client
+from bot.core.platform import BotMessageEvent
 
 SHARED_HANDLERS = {}
 
@@ -170,8 +170,13 @@ class SessionWaiter:
             The completion future, which can be awaited after asynchronous setup.
         """
         if enabled():
-            if not self.recovery_handler or self.recovery_handler not in SHARED_HANDLERS:
-                raise ValueError("HA session waiters require a callback registered on every replica")
+            if (
+                not self.recovery_handler
+                or self.recovery_handler not in SHARED_HANDLERS
+            ):
+                raise ValueError(
+                    "HA session waiters require a callback registered on every replica"
+                )
             self.session_controller._on_change = self._save_shared
         self.handler = handler
         FILTERS.append(self.session_filter)
@@ -187,12 +192,39 @@ class SessionWaiter:
         redis = sync_redis_client()
         key = state_key("session", self.session_id)
         if stopped:
-            redis.eval("if redis.call('HGET',KEYS[1],'token') == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0", 1, key, self._shared_token)
+            redis.eval(
+                "if redis.call('HGET',KEYS[1],'token') == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0",
+                1,
+                key,
+                self._shared_token,
+            )
             return
         controller = self.session_controller
         deadline = (controller.ts or time.time()) + (controller.timeout or 0)
-        descriptor = json.dumps({"handler": self.recovery_handler, "filter_module": type(self.session_filter).__module__, "filter_type": type(self.session_filter).__qualname__, "filter_state": self.session_filter.__dict__, "deadline": deadline, "state": controller.state, "history": [[part.model_dump(mode="json") for part in chain] for chain in controller.history_chains], "record_history": self.record_history_chains}, allow_nan=False)
-        redis.eval("local token=redis.call('HGET',KEYS[1],'token'); if token and token ~= ARGV[1] then return redis.error_reply('Session already owned') end redis.call('HSET',KEYS[1],'token',ARGV[1],'data',ARGV[2]); redis.call('EXPIRE',KEYS[1],ARGV[3]); return 1", 1, key, self._shared_token, descriptor, max(1, int(deadline-time.time())+120))
+        descriptor = json.dumps(
+            {
+                "handler": self.recovery_handler,
+                "filter_module": type(self.session_filter).__module__,
+                "filter_type": type(self.session_filter).__qualname__,
+                "filter_state": self.session_filter.__dict__,
+                "deadline": deadline,
+                "state": controller.state,
+                "history": [
+                    [part.model_dump(mode="json") for part in chain]
+                    for chain in controller.history_chains
+                ],
+                "record_history": self.record_history_chains,
+            },
+            allow_nan=False,
+        )
+        redis.eval(
+            "local token=redis.call('HGET',KEYS[1],'token'); if token and token ~= ARGV[1] then return redis.error_reply('Session already owned') end redis.call('HSET',KEYS[1],'token',ARGV[1],'data',ARGV[2]); redis.call('EXPIRE',KEYS[1],ARGV[3]); return 1",
+            1,
+            key,
+            self._shared_token,
+            descriptor,
+            max(1, int(deadline - time.time()) + 120),
+        )
         redis.zadd("lkm:bot:session:index", {self.session_id: deadline})
 
     @classmethod
@@ -209,7 +241,13 @@ class SessionWaiter:
             session_id = session_filter.filter(event)
             session = USER_SESSIONS.get(session_id)
             if session and not session.session_controller.future.done():
-                if enabled() and sync_redis_client().hget(state_key("session", session_id), "token") != session._shared_token:
+                if (
+                    enabled()
+                    and sync_redis_client().hget(
+                        state_key("session", session_id), "token"
+                    )
+                    != session._shared_token
+                ):
                     session.close()
                     continue
                 return session_id
@@ -229,7 +267,9 @@ class SessionWaiter:
             cls_filter = module
             for name in descriptor["filter_type"].split("."):
                 cls_filter = getattr(cls_filter, name, None)
-            if not isinstance(cls_filter, type) or not issubclass(cls_filter, SessionFilter):
+            if not isinstance(cls_filter, type) or not issubclass(
+                cls_filter, SessionFilter
+            ):
                 continue
             filter_inst = cls_filter.__new__(cls_filter)
             filter_inst.__dict__.update(descriptor["filter_state"])
@@ -271,13 +311,15 @@ class SessionWaiter:
     async def trigger(cls, session_id: str, event: BotMessageEvent) -> None:
         if not enabled():
             return await cls._trigger_local(session_id, event)
+        from bot.core import db_helper
         from bot.core.distributed.runtime import redis_client
 
-        from bot.core import db_helper
-
-        lease = Lease(state_key("session:dispatch", session_id), ttl_s=15, engine=db_helper.engine)
+        lease = Lease(
+            state_key("session:dispatch", session_id), ttl_s=15, engine=db_helper.engine
+        )
         if not await lease.acquire():
             return
+
         async def invoke():
             redis = redis_client()
             key = state_key("session", session_id)
@@ -285,7 +327,7 @@ class SessionWaiter:
             if not stored:
                 return
             descriptor = json.loads(stored["data"])
-            remaining = descriptor["deadline"]-time.time()
+            remaining = descriptor["deadline"] - time.time()
             if remaining <= 0:
                 return
             local = USER_SESSIONS.get(session_id)
@@ -296,9 +338,17 @@ class SessionWaiter:
                 return
             handler = SHARED_HANDLERS.get(descriptor["handler"])
             if handler is None:
-                raise RuntimeError("Shared session callback is unavailable on this replica")
+                raise RuntimeError(
+                    "Shared session callback is unavailable on this replica"
+                )
             successor = uuid.uuid4().hex
-            transferred = await redis.eval("if redis.call('HGET',KEYS[1],'token') == ARGV[1] then redis.call('HSET',KEYS[1],'token',ARGV[2]); return 1 end return 0", 1, key, stored["token"], successor)
+            transferred = await redis.eval(
+                "if redis.call('HGET',KEYS[1],'token') == ARGV[1] then redis.call('HSET',KEYS[1],'token',ARGV[2]); return 1 end return 0",
+                1,
+                key,
+                stored["token"],
+                successor,
+            )
             if not transferred:
                 return
             stored["token"] = successor
@@ -306,26 +356,51 @@ class SessionWaiter:
             controller.state = descriptor["state"]
             from bot.core.distributed.messages import restore_components
 
-            controller.history_chains = [restore_components(chain) for chain in descriptor.get("history", [])]
+            controller.history_chains = [
+                restore_components(chain) for chain in descriptor.get("history", [])
+            ]
             if descriptor.get("record_history"):
-                controller.history_chains.append([copy.deepcopy(part) for part in event.get_messages()])
+                controller.history_chains.append(
+                    [copy.deepcopy(part) for part in event.get_messages()]
+                )
             controller.keep(remaining, reset_timeout=True)
+
             # Persist explicit state; coroutine stacks and captured SDK objects are never serialized.
             def save(stopped=False):
                 if stopped:
-                    sync_redis_client().eval("if redis.call('HGET',KEYS[1],'token') == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0", 1, key, stored["token"])
+                    sync_redis_client().eval(
+                        "if redis.call('HGET',KEYS[1],'token') == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0",
+                        1,
+                        key,
+                        stored["token"],
+                    )
                 else:
                     descriptor["state"] = controller.state
-                    descriptor["history"] = [[part.model_dump(mode="json") for part in chain] for chain in controller.history_chains]
-                    descriptor["deadline"] = controller.ts+controller.timeout
-                    sync_redis_client().zadd("lkm:bot:session:index", {session_id: descriptor["deadline"]})
-                    sync_redis_client().eval("if redis.call('HGET',KEYS[1],'token') == ARGV[1] then redis.call('HSET',KEYS[1],'data',ARGV[2]); redis.call('EXPIRE',KEYS[1],ARGV[3]); return 1 end return 0", 1, key, stored["token"], json.dumps(descriptor), max(1, int(controller.timeout)+120))
+                    descriptor["history"] = [
+                        [part.model_dump(mode="json") for part in chain]
+                        for chain in controller.history_chains
+                    ]
+                    descriptor["deadline"] = controller.ts + controller.timeout
+                    sync_redis_client().zadd(
+                        "lkm:bot:session:index", {session_id: descriptor["deadline"]}
+                    )
+                    sync_redis_client().eval(
+                        "if redis.call('HGET',KEYS[1],'token') == ARGV[1] then redis.call('HSET',KEYS[1],'data',ARGV[2]); redis.call('EXPIRE',KEYS[1],ARGV[3]); return 1 end return 0",
+                        1,
+                        key,
+                        stored["token"],
+                        json.dumps(descriptor),
+                        max(1, int(controller.timeout) + 120),
+                    )
+
             controller._on_change = save
             await asyncio.wait_for(handler(controller, event), remaining)
             if not controller.future.done():
                 save()
+
         async def stop():
             return None
+
         await lease.supervise(invoke, stop)
 
     @classmethod
@@ -359,8 +434,15 @@ def session_waiter(timeout: int = 30, record_history_chains: bool = False):
     def decorator(
         func: Callable[[SessionController, BotMessageEvent], Awaitable[Any]],
     ):
-        handler_key = f"{func.__module__}:{func.__qualname__}"
-        register_shared_session_handler(handler_key, func)
+        module = getattr(func, "__module__", None)
+        name = getattr(func, "__qualname__", None)
+        handler_key = None
+        if isinstance(module, str) and isinstance(name, str):
+            handler_key = f"{module}:{name}"
+            register_shared_session_handler(handler_key, func)
+        elif enabled():
+            raise ValueError("HA waiters require an importable named callback")
+
         @functools.wraps(func)
         async def wrapper(
             event: BotMessageEvent,
@@ -374,7 +456,12 @@ def session_waiter(timeout: int = 30, record_history_chains: bool = False):
                 raise ValueError("session_filter 必须是 SessionFilter")
 
             session_id = session_filter.filter(event)
-            waiter = SessionWaiter(session_filter, session_id, record_history_chains, recovery_handler=handler_key)
+            waiter = SessionWaiter(
+                session_filter,
+                session_id,
+                record_history_chains,
+                recovery_handler=handler_key,
+            )
             return await waiter.register_wait(func, timeout)
 
         return wrapper

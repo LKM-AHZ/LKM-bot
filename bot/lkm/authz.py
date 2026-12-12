@@ -1,10 +1,4 @@
-"""Authorization lookups against LKM-auth for platform and panel principals.
-
-The auth service owns the permission catalog. This client resolves principals
-and caches snapshots in-process. A failed refresh falls back to the last known
-snapshot; a cold cache raises :class:`AuthzUnavailable` so callers can decide
-whether to deny (admin paths) or treat the sender as a default member.
-"""
+"""AUTH-backed permissions with a strict 60-second cache and fail-closed refresh."""
 
 from __future__ import annotations
 
@@ -15,22 +9,12 @@ from typing import Any
 
 import httpx
 
-
-def _log():
-    """Panel logger: LogManager injects the fields loguru formatting needs."""
-    from bot.core.log import LogManager
-
-    return LogManager.GetLogger("bot.lkm.authz")
-
-
 AUTH_BASE_URL_ENV = "LKM_AUTH_BASE_URL"
 AUTH_TOKEN_ENV = "LKM_AUTH_INTERNAL_TOKEN"
 DEFAULT_TIMEOUT_S = 8.0
 CONNECT_TIMEOUT_S = 3.0
 
 _TTL_SECONDS = 60.0
-#: A stale snapshot may bridge a short outage, but never outlives this window.
-_STALE_MAX_SECONDS = 300.0
 _CACHE_MAX = 4096
 # ponytail: in-process 60s TTL; permission changes are visible within 60s.
 _cache: dict[tuple[str, ...], tuple[float, dict[str, Any]]] = {}
@@ -46,6 +30,15 @@ _PLATFORM_ALIASES = {
 
 class AuthzUnavailable(Exception):
     """AUTH is unconfigured, unreachable, or returned an unexpected payload."""
+
+
+class AuthzRejected(AuthzUnavailable):
+    """AUTH rejected a valid request with a caller-visible business status."""
+
+    def __init__(self, status_code: int, data: Any = None):
+        super().__init__("AUTH rejected the request")
+        self.status_code = status_code
+        self.data = data
 
 
 def clear_cache() -> None:
@@ -82,8 +75,16 @@ async def _request(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
             response = await client.request(method, path, **kwargs)
             response.raise_for_status()
             data = response.json()
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in {400, 401, 403, 404, 409, 422}:
+            try:
+                detail = exc.response.json()
+            except ValueError:
+                detail = None
+            raise AuthzRejected(exc.response.status_code, detail) from exc
+        raise AuthzUnavailable("AUTH authorization service unavailable") from exc
     except (httpx.HTTPError, ValueError) as exc:
-        raise AuthzUnavailable(f"AUTH authorization failed: {exc}") from exc
+        raise AuthzUnavailable("AUTH authorization request failed") from exc
     if not isinstance(data, dict):
         raise AuthzUnavailable("AUTH returned a non-object body")
     return data
@@ -98,14 +99,10 @@ async def _cached(
     try:
         value = await fetch()
     except Exception as exc:
-        # Prefer a stale snapshot over breaking message handling during a short
-        # outage; after the cap, fail closed instead of trusting revoked rights.
-        if cached is not None and _now() - cached[0] <= _STALE_MAX_SECONDS:
-            _log().warning("AUTH authorization unavailable; using stale snapshot")
-            return cached[1]
-        if isinstance(exc, AuthzUnavailable):
+        _cache.pop(key, None)
+        if isinstance(exc, (AuthzUnavailable, AuthzRejected)):
             raise
-        raise AuthzUnavailable(str(exc)) from exc
+        raise AuthzUnavailable("AUTH authorization refresh failed") from exc
     if len(_cache) >= _CACHE_MAX:
         _cache.pop(next(iter(_cache)))
     _cache[key] = (_now(), value)

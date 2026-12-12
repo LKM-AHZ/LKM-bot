@@ -2,8 +2,9 @@
 
 import re
 
-from sqlalchemy import Boolean, Float, Integer, String, cast, func, text
-from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
+from sqlalchemy import Boolean, Float, Integer, String, cast, func, literal, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 CONVERSATION_WRITE_LOCK = 0x4C4B4D424F540002
@@ -78,12 +79,24 @@ def json_items(value, bind, *, path=None, integers=False):
     """
     dialect = bind.get_bind().dialect if hasattr(bind, "get_bind") else bind.dialect
     if dialect.name != "postgresql":
-        return func.json_each(value, path).table_valued("key", "value") if path else func.json_each(value).table_valued("key", "value")
-    array = cast(value, JSONB)
+        return (
+            func.json_each(value, path).table_valued("key", "value")
+            if path
+            else func.json_each(value).table_valued("key", "value")
+        )
+    array = cast(literal(value, String) if isinstance(value, str) else value, JSONB)
     if path:
         array = array[path.removeprefix("$.")]
-        return func.jsonb_array_elements(array).table_valued("value", with_ordinality="key").render_derived()
-    rows = func.jsonb_array_elements_text(array).table_valued("value", with_ordinality="key").render_derived()
+        return (
+            func.jsonb_array_elements(array)
+            .table_valued("value", with_ordinality="key")
+            .render_derived()
+        )
+    rows = (
+        func.jsonb_array_elements_text(array)
+        .table_valued("value", with_ordinality="key")
+        .render_derived()
+    )
     from sqlalchemy import select
 
     scalar = cast(rows.c.value, Integer if integers else String)

@@ -909,7 +909,7 @@ async def test_wake_prefix_overrides_are_session_scoped_and_restore(
         "bot.core.pipeline.waking_check.stage.star_handlers_registry.get_handlers_by_event_type",
         lambda *_args, **_kwargs: [],
     )
-    monkeypatch.setattr("bot.core.pipeline.waking_check.stage.FILTERS", [])
+    monkeypatch.setattr("bot.core.utils.session_waiter.FILTERS", [])
     other_umo = "test:GroupMessage:other"
     scenarios = [
         (["!", "小助手"], UMO, "!hello", False, True, "hello"),

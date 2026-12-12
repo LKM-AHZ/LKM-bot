@@ -126,8 +126,7 @@ async def test_session_waiter_pipeline(monkeypatch, private, state):
         waiter.session_controller.stop()
     if state not in {"unmatched", "ordinary"}:
         monkeypatch.setitem(USER_SESSIONS, session_id, waiter)
-    for module in (waking, processing):
-        monkeypatch.setattr(module, "FILTERS", [session_filter, session_filter])
+    monkeypatch.setattr(waiting, "FILTERS", [session_filter, session_filter])
     monkeypatch.setattr(
         waking.star_handlers_registry, "get_handlers_by_event_type", lambda *a, **kw: []
     )
@@ -296,9 +295,6 @@ async def test_empty_mention_burst_sends_one_follow_up(
     config["provider_ltm_settings"]["group_icl_enable"] = group_context_enabled
     config["platform_settings"]["empty_mention_waiting_need_reply"] = should_reply
     config["platform_settings"]["enable_id_white_list"] = False
-    for stage_module in (waking, processing):
-        monkeypatch.setattr(stage_module, "FILTERS", waiting.FILTERS)
-        monkeypatch.setattr(stage_module, "USER_SESSIONS", waiting.USER_SESSIONS)
 
     # Expose the real handler but stub plugin discovery and the model itself.
     handler = SimpleNamespace(

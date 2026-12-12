@@ -46,6 +46,10 @@ async def require_platform_permission(request: Request, permission: str) -> Auth
         raise ApiError("Insufficient permission", status_code=403)
     try:
         snapshot = await authz.resolve_user(uid)
+    except authz.AuthzRejected as exc:
+        raise ApiError(
+            "Authorization request rejected", status_code=exc.status_code, data=exc.data
+        ) from exc
     except authz.AuthzUnavailable as exc:
         raise ApiError("Authorization unavailable", status_code=503) from exc
     permissions = snapshot.get("permissions") or []
@@ -95,6 +99,10 @@ async def list_platform_accounts(
     }
     try:
         data = await authz.list_platform_accounts(params)
+    except authz.AuthzRejected as exc:
+        raise ApiError(
+            "Authorization request rejected", status_code=exc.status_code, data=exc.data
+        ) from exc
     except authz.AuthzUnavailable as exc:
         raise ApiError("Authorization unavailable", status_code=503) from exc
     return ok(data)
@@ -109,6 +117,10 @@ async def create_platform_account(
     body["actor_id"] = _actor(_auth)
     try:
         data = await authz.create_platform_account(body)
+    except authz.AuthzRejected as exc:
+        raise ApiError(
+            "Authorization request rejected", status_code=exc.status_code, data=exc.data
+        ) from exc
     except authz.AuthzUnavailable as exc:
         raise ApiError("Authorization unavailable", status_code=503) from exc
     return ok(data)
@@ -124,6 +136,10 @@ async def update_platform_account(
     body["actor_id"] = _actor(_auth)
     try:
         data = await authz.update_platform_account(account_id, body)
+    except authz.AuthzRejected as exc:
+        raise ApiError(
+            "Authorization request rejected", status_code=exc.status_code, data=exc.data
+        ) from exc
     except authz.AuthzUnavailable as exc:
         raise ApiError("Authorization unavailable", status_code=503) from exc
     return ok(data)
@@ -136,6 +152,10 @@ async def delete_platform_account(
 ) -> dict[str, Any]:
     try:
         data = await authz.delete_platform_account(account_id, _actor(_auth))
+    except authz.AuthzRejected as exc:
+        raise ApiError(
+            "Authorization request rejected", status_code=exc.status_code, data=exc.data
+        ) from exc
     except authz.AuthzUnavailable as exc:
         raise ApiError("Authorization unavailable", status_code=503) from exc
     return ok(data)

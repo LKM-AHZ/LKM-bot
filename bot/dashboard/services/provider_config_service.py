@@ -290,6 +290,10 @@ class ProviderConfigService:
         if not cls_type:
             raise ValueError(f"无法找到 {provider_type} 的类")
 
+        if not isinstance(cls_type, type) or not issubclass(
+            cls_type, EmbeddingProvider
+        ):
+            raise ValueError("提供商不是 EmbeddingProvider 类型")
         inst = cls_type(provider_config, {})
         try:
             init_fn = getattr(inst, "initialize", None)
