@@ -159,6 +159,20 @@ async def migrate_conversations(store: ConversationStore, *, session=None) -> No
         store: Runtime store used to verify migrated context before committing.
         session: Optional import transaction; the caller owns its commit.
     """
+    if store.db.engine.dialect.name == "postgresql":
+        if session is None:
+            return
+        # PostgreSQL starts at the current event schema. Offline legacy SQLite
+        # must be upgraded before import, rather than rewriting its read-only source.
+        from sqlalchemy import inspect
+
+        connection = await session.connection()
+        exists = await connection.run_sync(lambda sync: inspect(sync).has_table("conversations"))
+        if exists:
+            count = await session.scalar(text("SELECT count(*) FROM conversations"))
+            if count:
+                raise ValueError("Upgrade the legacy SQLite event schema before PostgreSQL import")
+        return
     owns_transaction = session is None
     async with (
         store.db.AsyncSessionLocal() if owns_transaction else nullcontext(session)

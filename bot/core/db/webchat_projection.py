@@ -3,8 +3,9 @@
 import json
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col, func, select, update
+from sqlmodel import col, select, update
 
+from bot.core.db.dialect import json_items
 from bot.core.db.po import ConversationEvent, PlatformMessageHistory
 
 
@@ -60,7 +61,7 @@ async def project_webchat_event_links(
 
     # Look up the roles that have display rows once, using the turn ID index.
     # A single bound parameter also supports batches spanning many turns.
-    turn_ids = func.json_each(json.dumps(list(links))).table_valued("value")
+    turn_ids = json_items(json.dumps(list(links)), session)
     display_type = PlatformMessageHistory.content["type"].as_string()
     display_roles = await session.execute(
         select(PlatformMessageHistory.turn_id, display_type)

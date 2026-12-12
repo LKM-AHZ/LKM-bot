@@ -308,6 +308,10 @@ class SharedPreferences:
         await self.initialize()
         if scope_id is None or key is None:
             return default
+        if self.db_helper.engine.dialect.name == "postgresql":
+            await self.flush()
+            preference = await self.db_helper.get_preference(scope, scope_id, key)
+            return deepcopy(preference.value["val"]) if preference else default
         with self._cache_lock:
             value = self._cache.get((scope, scope_id, key), _MISSING)
             if value is not _MISSING:
@@ -362,6 +366,8 @@ class SharedPreferences:
                 )
                 persisted = []
 
+        if self.db_helper.engine.dialect.name == "postgresql":
+            return persisted
         values = {
             (preference.scope, preference.scope_id, preference.key): preference
             for preference in persisted
@@ -614,6 +620,10 @@ class SharedPreferences:
             )
         resolved_scope = scope or "unknown"
         resolved_scope_id = scope_id or "unknown"
+        if self.db_helper.engine.dialect.name == "postgresql":
+            stored = self.db_helper.get_preference_sync(resolved_scope, resolved_scope_id, key)
+            value = stored.get("val") if stored else None
+            return default if value is None else deepcopy(value)
         with self._cache_lock:
             value = self._cache.get((resolved_scope, resolved_scope_id, key), _MISSING)
             if value is not _MISSING:

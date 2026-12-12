@@ -16,7 +16,7 @@ cookie；票据是显式的、短期的、一次性的换取凭据，且面板�
 - 校验 ``iss`` + ``aud=lkm:bot`` + ``type=bot_sso`` + ``account_level=admin``，别的 token
   一律不收（``iss`` 校验由 PyJWT 的 ``issuer=`` 完成；缺失/不符都归入 ``InvalidTokenError``
   分支 → 302 回登录页，**不**改成 5xx）；
-- ``jti`` 一次性消费（内存 TTL 表），重放即拒；
+- ``jti`` is consumed atomically in shared Redis when configured; failures reject login;
 - 票据经 iframe URL query 传递 → 响应带 ``Cache-Control: no-store`` 与 ``Referrer-Policy:
   no-referrer``，且 302 后的 Location 不含票据（不进历史/日志/Referer）；
 - ``next`` 走白名单（仅同前缀内的绝对路径），防开放重定向；
@@ -24,12 +24,13 @@ cookie；票据是显式的、短期的、一次性的换取凭据，且面板�
   登录/初始化/桌面会话同时关闭；公钥不可读时面板不可登录（fail-closed），**不会**退化成一个
   可以绕过后台授权的手动登录入口。
 
-已知限制：``jti`` 表在进程内存里，故本端点假设面板**单副本**（compose 与 k8s 清单均如此）。
-扩多副本前必须换成共享存储（面板 DB 表），否则重放窗口会在多副本间打开。
+Shared Redis is mandatory for replicated PostgreSQL deployments. Standalone SQLite
+retains the local replay table when no Redis endpoint is configured.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import time
 from pathlib import Path
@@ -40,6 +41,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from bot.lkm.base_path import dashboard_base_path
+from bot.core.distributed.runtime import consume_once, enabled
 
 
 def _log() -> Any:
@@ -124,12 +126,20 @@ def _load_sso_public_key() -> str | None:
     return text or None
 
 
-def _consume_jti(jti: str, expires_at: float) -> bool:
+async def _consume_jti(jti: str, expires_at: float) -> bool:
     """一次性消费 ``jti``：首次返回 True，重复返回 False。
 
     同步函数内无 ``await``，在单事件循环下即是原子操作；顺带清理过期条目避免无界增长。
     """
     now = time.time()
+    if not jti or not math.isfinite(expires_at) or expires_at <= now:
+        return False
+    if enabled():
+        try:
+            return await consume_once("sso:jti", jti, expires_at-now+_JTI_RETENTION_S)
+        except Exception:
+            _log().warning("SSO replay storage unavailable; rejecting ticket")
+            return False
     for stale in [key for key, deadline in _consumed_jti.items() if deadline < now]:
         _consumed_jti.pop(stale, None)
     if jti in _consumed_jti:
@@ -164,7 +174,7 @@ def _login_redirect() -> RedirectResponse:
     return _redirect(f"{dashboard_base_path()}/#/auth/login")
 
 
-def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
+async def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
     """验签并一次性消费票据，成功后签发面板 JWT。
 
     Returns:
@@ -195,8 +205,9 @@ def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
             # iss 校验：无 issuer= 时 pyjwt 完全不看 iss，任何签得出同 aud 的
             # 签发方都能换到面板会话。缺失/不符都抛 InvalidTokenError 的子类。
             issuer=BOT_SSO_ISSUER,
+            options={"require": ["exp", "jti", "sub", "iss", "aud"]},
         )
-    except jwt.InvalidTokenError as exc:
+    except (jwt.InvalidTokenError, TypeError, ValueError) as exc:
         _log().warning("Rejected bot SSO ticket: %s", exc)
         return None
 
@@ -208,7 +219,7 @@ def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
         return None
 
     jti = payload.get("jti")
-    if not isinstance(jti, str) or not _consume_jti(jti, float(payload.get("exp", 0))):
+    if not isinstance(jti, str) or not await _consume_jti(jti, float(payload.get("exp", 0))):
         _log().warning("Rejected bot SSO ticket: missing or already consumed jti")
         return None
 
@@ -228,7 +239,7 @@ def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
 @router.get("/auth/sso", include_in_schema=False)
 async def sso_login(request: Request) -> RedirectResponse:
     """用社区票据换面板会话：验签 → 一次性消费 → 签发面板 JWT → 302 进面板。"""
-    exchanged = _exchange_sso_ticket(request)
+    exchanged = await _exchange_sso_ticket(request)
     if exchanged is None:
         return _login_redirect()
     token, username = exchanged
@@ -252,7 +263,7 @@ async def sso_token(request: Request) -> JSONResponse:
     在服务端完成换票后把令牌交给面板进程。票据仍是一次性、60 秒有效。
     """
     headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
-    exchanged = _exchange_sso_ticket(request)
+    exchanged = await _exchange_sso_ticket(request)
     if exchanged is None:
         return JSONResponse(
             {"status": "error", "message": "SSO ticket rejected", "data": None},

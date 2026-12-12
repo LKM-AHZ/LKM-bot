@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import os
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+from filelock import FileLock
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -47,7 +53,13 @@ class EmbeddingStorage:
         if dirname:
             os.makedirs(dirname, exist_ok=True)
 
-        faiss.write_index(index, path)
+        temporary = path + "." + uuid.uuid4().hex + ".tmp"
+        try:
+            faiss.write_index(index, temporary)
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
 
     async def insert(self, vector: np.ndarray, id: int) -> None:
         """插入向量"""
@@ -56,8 +68,7 @@ class EmbeddingStorage:
             raise ValueError(
                 f"向量维度不匹配, 期望: {self.dimension}, 实际: {vector.shape[0]}",
             )
-        self.index.add_with_ids(vector.reshape(1, -1), np.array([id], dtype=np.int64))
-        await self.save_index()
+        await asyncio.to_thread(self._mutate, "add_with_ids", vector.reshape(1, -1), np.array([id], dtype=np.int64))
 
     async def insert_batch(self, vectors: np.ndarray, ids: list[int]) -> None:
         """批量插入向量"""
@@ -70,8 +81,7 @@ class EmbeddingStorage:
             raise ValueError(
                 f"向量维度不匹配, 期望: {self.dimension}, 实际: {vectors.shape[1]}",
             )
-        self.index.add_with_ids(vectors, np.array(ids, dtype=np.int64))
-        await self.save_index()
+        await asyncio.to_thread(self._mutate, "add_with_ids", vectors, np.array(ids, dtype=np.int64))
 
     async def search(self, vector: np.ndarray, k: int) -> tuple:
         """搜索向量
@@ -84,8 +94,7 @@ class EmbeddingStorage:
             raise ValueError(
                 f"向量维度不匹配, 期望: {self.dimension}, 实际: {vector.shape[0]}",
             )
-        distances, indices = self.index.search(vector.reshape(1, -1), k)
-        return distances, indices
+        return await asyncio.to_thread(self._search, vector.reshape(1, -1), k)
 
     async def delete(self, ids: list[int]) -> None:
         """删除向量
@@ -94,12 +103,28 @@ class EmbeddingStorage:
         由于 remove_ids 为幂等操作，此处忽略该错误。
         """
         assert self.index is not None, "FAISS index is not initialized."
-        try:
-            self.index.remove_ids(np.array(ids, dtype=np.int64))  # ty: ignore[invalid-argument-type]  # faiss 运行时接受 ndarray, 桩件要求 IDSelector
-        except RuntimeError:
-            # 幂等：删除已不存在的 ID，安全忽略
-            pass
-        await self.save_index()
+        await asyncio.to_thread(self._mutate, "remove_ids", np.array(ids, dtype=np.int64))
+
+    @contextmanager
+    def _locked_index(self):
+        if not self.path:
+            yield
+            return
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        with FileLock(self.path + ".lock", timeout=30):
+            if os.path.exists(self.path):
+                self.index = self._read_index(self.path)
+            yield
+
+    def _mutate(self, method, *args):
+        with self._locked_index():
+            getattr(self.index, method)(*args)
+            if self.path:
+                self._write_index(self.index, self.path)
+
+    def _search(self, vector, k):
+        with self._locked_index():
+            return self.index.search(vector, k)
 
     async def save_index(self) -> None:
         """保存索引"""

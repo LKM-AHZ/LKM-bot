@@ -45,12 +45,15 @@ class BaseDatabase(abc.ABC):
         # second write is attempted.  Setting timeout=30 tells SQLite to
         # wait up to 30 s for the lock, which is enough to ride out brief
         # write bursts from concurrent agent/metrics/session operations.
-        is_sqlite = "sqlite" in self.DATABASE_URL
+        from sqlalchemy.engine import make_url
+
+        is_sqlite = make_url(self.DATABASE_URL).get_backend_name() == "sqlite"
         connect_args = {"timeout": 30} if is_sqlite else {}
         self.engine = create_async_engine(
             self.DATABASE_URL,
             echo=False,
             future=True,
+            pool_pre_ping=True,
             connect_args=connect_args,
         )
         from bot.core.db.conversation import ConversationStore
@@ -84,7 +87,10 @@ class BaseDatabase(abc.ABC):
             self.inited = True
         async with self.AsyncSessionLocal() as session:
             if consistent_read:
-                await session.execute(text("BEGIN"))
+                if self.engine.dialect.name == "postgresql":
+                    await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+                else:
+                    await session.execute(text("BEGIN"))
             yield session
 
     @deprecated(version="4.0.0", reason="Use get_platform_stats instead")
@@ -1038,3 +1044,31 @@ class BaseDatabase(abc.ABC):
     ) -> ChatUIProject | None:
         """Get the project that a session belongs to."""
         ...
+
+
+def create_database(url: str) -> BaseDatabase:
+    """Create the configured database without opening a network connection.
+
+    Args:
+        url: SQLite or PostgreSQL SQLAlchemy connection URL.
+
+    Returns:
+        The application database using the selected backend.
+
+    Raises:
+        ValueError: If the URL selects an unsupported database or driver.
+    """
+    from sqlalchemy.engine import make_url
+
+    from bot.core.db.sqlite import SQLiteDatabase
+
+    parsed = make_url(url)
+    if parsed.get_backend_name() == "sqlite":
+        if parsed.drivername not in {"sqlite", "sqlite+aiosqlite"}:
+            raise ValueError("SQLite requires the aiosqlite driver")
+        return SQLiteDatabase(parsed.database or ":memory:")
+    if parsed.get_backend_name() == "postgresql":
+        from bot.core.db.postgres import PostgreSQLDatabase
+
+        return PostgreSQLDatabase(url)
+    raise ValueError("LKM_BOT_DATABASE_URL must use SQLite or PostgreSQL")

@@ -15,6 +15,7 @@ from asyncio import Queue
 from collections.abc import Callable
 
 from bot.core import logger
+from bot.core.distributed.runtime import consume_once, enabled
 from bot.core.bot_config_mgr import BotConfigManager
 from bot.core.config import BotConfig
 from bot.core.pipeline.scheduler import PipelineScheduler
@@ -63,6 +64,23 @@ class EventBus:
             if self._closed or event.get_platform_id() in self.stopped_platforms:
                 event.trace.record("pipeline_end", status="cancelled")
                 continue
+            lease = event.get_extra("_adapter_lease")
+            if lease is not None and not lease.owned:
+                event.trace.record("pipeline_end", status="cancelled")
+                continue
+            if enabled() and event.get_platform_name() != "webchat" and not event.get_extra("_ha_follow_up"):
+                message_id = str(getattr(event.message_obj, "message_id", "") or "")
+                interaction = event.get_ui_interaction()
+                identity = getattr(interaction, "interaction_id", None) or message_id
+                if identity:
+                    try:
+                        accepted = await consume_once("inbound", f"{event.get_extra('_adapter_account') or event.get_platform_id()}:{event.get_session_id()}:{event.event_kind}:{identity}", 7*86400)
+                    except Exception:
+                        logger.warning("Inbound replay storage unavailable; rejecting event")
+                        accepted = False
+                    if not accepted:
+                        event.trace.record("pipeline_end", status="cancelled")
+                        continue
             original_umo = event.unified_msg_origin
             conf_info = self.bot_config_mgr.get_conf_info(original_umo)
             conf_id = conf_info["id"]

@@ -12,6 +12,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from bot.core.message.components import JSONValue
+from bot.core.db.sync_store import shared_state_connection
 
 BUTTON_CALLBACK_PREFIX = "bot:"
 BUTTON_ACTION_EXPIRED_MESSAGE = (
@@ -34,6 +35,7 @@ class _ButtonCallbackRegistry:
     def __init__(self) -> None:
         self._cache: dict[str, tuple[str, JSONValue | None, float | None]] = {}
         self._db_path: Path | None = None
+        self._database_url: str | None = None
         self._lock = threading.RLock()
 
     def configure(self, db_path: str | Path) -> None:
@@ -42,6 +44,9 @@ class _ButtonCallbackRegistry:
         Args:
             db_path: Path to the initialized LKMBot SQLite database.
         """
+        if str(db_path).startswith("postgresql"):
+            self._database_url = str(db_path)
+            return
         resolved_path = Path(db_path)
         with (
             self._lock,
@@ -97,6 +102,12 @@ class _ButtonCallbackRegistry:
         with self._lock:
             db_path = self._db_path
         cutoff = None
+        if self._database_url:
+            with shared_state_connection(self._database_url) as connection:
+                connection.execute(
+                    "INSERT INTO button_callbacks(token,payload) VALUES (?,?) ON CONFLICT(token) DO NOTHING",
+                    (token, payload),
+                )
         if db_path is not None:
             # Publish the token only after committing it. A locked database must
             # not hold the cache lock while other callbacks are being resolved.
@@ -147,6 +158,10 @@ class _ButtonCallbackRegistry:
             db_path = self._db_path
         if cached is None:
             row = None
+            if self._database_url:
+                with shared_state_connection(self._database_url) as connection:
+                    stored = connection.execute("SELECT payload FROM button_callbacks WHERE token=?", (token,)).fetchone()
+                    row = (stored["payload"],) if stored else None
             if db_path is not None:
                 with closing(sqlite3.connect(db_path, timeout=30)) as connection:
                     row = connection.execute(
@@ -191,6 +206,9 @@ def configure_button_callback_registry(db_path: str | Path) -> None:
     Args:
         db_path: Path to LKMBot's SQLite database.
     """
+    if str(db_path).startswith("postgresql"):
+        _button_callback_registry.configure(db_path)
+        return
     main_db_path = Path(db_path)
     callback_db_path = main_db_path.with_name(
         f"{main_db_path.stem}_button_callbacks.db"

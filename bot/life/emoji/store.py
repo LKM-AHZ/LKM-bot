@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import delete, desc, func, select
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import col
 
+from bot.core.db.dialect import upsert
 from bot.core.db import BaseDatabase
 from bot.life.common import (
     CursorStoreMixin,
@@ -51,7 +51,7 @@ class EmojiStore(CursorStoreMixin):
             return 0
         async with self.db.get_db() as session:
             result = await session.execute(
-                sqlite_insert(LifeEmoji)
+                upsert(LifeEmoji, self.db.engine)
                 .values(list(rows))
                 .on_conflict_do_nothing(
                     index_elements=["session_key", "sha256"],
@@ -348,7 +348,7 @@ class EmojiStore(CursorStoreMixin):
         """
         async with self.db.get_db() as session:
             await session.execute(
-                sqlite_insert(LifeEmojiAxis)
+                upsert(LifeEmojiAxis, self.db.engine)
                 .values(
                     session_key=session_key,
                     sha256=sha256,

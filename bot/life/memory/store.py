@@ -21,10 +21,10 @@ from typing import Any
 
 import numpy as np
 from sqlalchemy import delete, desc, func, or_, select
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import col
 
 from bot import logger
+from bot.core.db.dialect import upsert
 from bot.core.db import BaseDatabase
 from bot.life.common import (
     CursorStoreMixin,
@@ -183,7 +183,7 @@ class MemoryStore(CursorStoreMixin):
             payload.append(item)
         async with self.db.get_db() as session:
             result = await session.execute(
-                sqlite_insert(LifeMemory)
+                upsert(LifeMemory, self.db.engine)
                 .values(payload)
                 .on_conflict_do_nothing(
                     index_elements=["kind", "session_key", "content_hash"],

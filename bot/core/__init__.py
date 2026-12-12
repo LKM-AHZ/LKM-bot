@@ -1,8 +1,8 @@
 import os
 
 from bot.core.config import BotConfig
-from bot.core.config.default import DB_PATH
-from bot.core.db.sqlite import SQLiteDatabase
+from bot.core.config.default import DATABASE_URL
+from bot.core.db import create_database
 from bot.core.file_token_service import FileTokenService
 from bot.core.utils.pip_installer import (
     DependencyConflictError as DependencyConflictError,
@@ -34,7 +34,7 @@ html_renderer = HtmlRenderer()
 """**Deprecated**. For plugin developers, please use `self.context.html_renderer` instead."""
 logger = LogManager.GetLogger(log_name="bot")
 LogManager.configure_logger(logger, bot_config)
-db_helper = SQLiteDatabase(DB_PATH)
+db_helper = create_database(DATABASE_URL)
 sp = SharedPreferences(db_helper=db_helper)
 file_token_service = FileTokenService()
 pip_installer = PipInstaller(

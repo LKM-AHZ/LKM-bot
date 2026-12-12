@@ -206,8 +206,16 @@ class BotCoreLifecycle:
 
         await self._check_backend_link()
 
+        if self.db.engine.dialect.name == "postgresql":
+            from bot.core.distributed.runtime import enabled, redis_client
+
+            if not enabled():
+                raise RuntimeError("PostgreSQL bot deployments require shared Redis")
+            if len(os.environ.get("LKM_BOT_DASHBOARD_JWT_SECRET", "")) < 32:
+                raise RuntimeError("HA bot deployments require a shared dashboard JWT secret of at least 32 characters")
+            await redis_client().ping()
         await self.db.initialize()
-        button_callback_db_path = getattr(self.db, "db_path", None)
+        button_callback_db_path = self.db.DATABASE_URL if self.db.engine.dialect.name == "postgresql" else getattr(self.db, "db_path", None)
         if isinstance(button_callback_db_path, (str, Path)):
             await asyncio.to_thread(
                 configure_button_callback_registry, button_callback_db_path
@@ -335,6 +343,12 @@ class BotCoreLifecycle:
         self.curr_tasks: list[asyncio.Task] = []
 
         # 根据配置实例化各个平台适配器
+        from bot.core.distributed.runtime import enabled
+        from bot.core.distributed.configuration import watch_configuration
+
+        if enabled():
+            self.curr_tasks.append(asyncio.create_task(watch_configuration(self), name="bot-shared-config"))
+        self.platform_manager.event_bus = self.event_bus
         await self.platform_manager.initialize()
 
         # 初始化关闭控制面板的事件

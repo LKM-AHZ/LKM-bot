@@ -37,6 +37,11 @@ def get_local_permission_defaults() -> dict:
 VERSION = __version__
 
 DB_PATH = os.path.join(get_bot_data_path(), "data_v4.db")
+DATABASE_URL = os.environ.get("LKM_BOT_DATABASE_URL", "").strip() or f"sqlite+aiosqlite:///{DB_PATH}"
+if DATABASE_URL.startswith("postgresql"):
+    os.environ.setdefault("LKM_BOT_HA", "true")
+if os.environ.get("LKM_BOT_HA", "").lower() in {"1", "true"} and not DATABASE_URL.startswith("postgresql"):
+    raise ValueError("LKM_BOT_HA requires a PostgreSQL database URL")
 PERSONAL_WECHAT_CONFIG_METADATA = {
     "weixin_oc_base_url": {
         "description": "Base URL",

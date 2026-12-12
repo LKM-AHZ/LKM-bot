@@ -10,11 +10,11 @@ from pathlib import Path
 from deprecated import deprecated
 from sqlalchemy import CursorResult, Row, bindparam, case, event, literal, not_
 from sqlalchemy.dialects.sqlite import dialect as sqlite_dialect
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, delete, desc, func, or_, select, text, update
 
 from bot.core.db import BaseDatabase
+from bot.core.db.dialect import begin_write, conversation_text, json_items, json_value, upsert
 from bot.core.db.conversation import main_conversation_filter
 from bot.core.db.migration.migra_conversation_events import migrate_conversations
 from bot.core.db.po import (
@@ -76,7 +76,7 @@ def _webchat_session_title_match(keyword: str):
     )
 
 
-def _conversation_content_match(keyword: str):
+def _conversation_content_match(keyword: str, engine=None):
     """Search only effective branch payloads, including inherited rebase content.
 
     Args:
@@ -85,6 +85,35 @@ def _conversation_content_match(keyword: str):
     Returns:
         A correlated, parameterized SQLite expression.
     """
+    if engine is not None and engine.dialect.name == "postgresql":
+        return text("""EXISTS (
+            WITH branch AS (
+                SELECT e.type, e.payload::jsonb AS payload FROM conversation_events e
+                WHERE e.conversation_ref=conversations_v3.id
+                  AND e.seq <= (SELECT max(seq) FROM conversation_events
+                    WHERE conversation_ref=conversations_v3.id AND type IN ('message.appended','context.rebased'))
+                  AND e.seq >= coalesce((SELECT max(seq) FROM conversation_events
+                    WHERE conversation_ref=conversations_v3.id AND type='context.rebased'),0)
+            ), raw_messages AS (
+                SELECT CASE branch.type WHEN 'message.appended' THEN item.value
+                       ELSE item.value->'message' END AS body
+                FROM branch, LATERAL jsonb_array_elements(CASE branch.type
+                    WHEN 'message.appended' THEN jsonb_build_array(payload->'message')
+                    ELSE coalesce(payload->'messages','[]'::jsonb) END) AS item
+                WHERE branch.type='context.rebased' OR (branch.type='message.appended'
+                    AND coalesce((payload->>'include_in_context')::boolean,true))
+            ), searchable AS (
+                SELECT (body - '_no_save' - 'content')::text AS metadata,
+                    CASE jsonb_typeof(body->'content') WHEN 'array' THEN (
+                        SELECT jsonb_agg(CASE jsonb_typeof(part.value) WHEN 'object'
+                            THEN part.value - '_no_save' ELSE part.value END)::text
+                        FROM jsonb_array_elements(body->'content') AS part
+                        WHERE jsonb_typeof(part.value) <> 'object'
+                            OR NOT coalesce((part.value->>'_no_save')::boolean,false)
+                    ) ELSE body->>'content' END AS content
+                FROM raw_messages WHERE NOT coalesce((body->>'_no_save')::boolean,false)
+            ) SELECT 1 FROM searchable WHERE metadata LIKE :pattern OR content LIKE :pattern
+        )""").bindparams(bindparam("pattern", f"%{keyword}%", unique=True))
     return text("""EXISTS (
         WITH branch AS (
             SELECT e.type, e.payload FROM conversation_events e
@@ -544,7 +573,7 @@ class SQLiteDatabase(BaseDatabase):
                         col(ConversationV3.title).ilike(f"%{search_query}%"),
                         col(ConversationV3.umo).ilike(f"%{search_query}%"),
                         col(ConversationV3.conversation_id).ilike(f"%{search_query}%"),
-                        _conversation_content_match(search_query),
+                        _conversation_content_match(search_query, self.engine),
                         _webchat_session_title_match(search_query),
                     )
                 )
@@ -553,7 +582,7 @@ class SQLiteDatabase(BaseDatabase):
                 conditions.append(
                     or_(
                         col(ConversationV3.title).ilike(f"%{keyword_query}%"),
-                        _conversation_content_match(keyword_query),
+                        _conversation_content_match(keyword_query, self.engine),
                         _webchat_session_title_match(keyword_query),
                     )
                 )
@@ -680,7 +709,8 @@ class SQLiteDatabase(BaseDatabase):
                     .limit(page_size)
                 )
             if (
-                not group_by_session
+                self.engine.dialect.name == "sqlite"
+                and not group_by_session
                 and sort_by == "created_at"
                 and (len(platforms) > 1 or len(platform_ids or []) > 1)
             ):
@@ -909,7 +939,7 @@ class SQLiteDatabase(BaseDatabase):
                 if turn_id:
                     # Serialize link lookup and insertion with context-event writes.
                     # Otherwise both writers can miss the other one's pending row.
-                    await session.execute(text("BEGIN IMMEDIATE"))
+                    await begin_write(session)
                 new_history = PlatformMessageHistory(
                     platform_id=platform_id,
                     user_id=user_id,
@@ -930,20 +960,14 @@ class SQLiteDatabase(BaseDatabase):
                         )
                         .scalar_subquery()
                     )
-                    baseline_messages = func.json_each(
-                        ConversationEvent.payload, "$.messages"
-                    ).table_valued("key", "value")
+                    baseline_messages = json_items(ConversationEvent.payload, session, path="$.messages")
                     baseline_role = (
                         select(
-                            func.json_extract(
-                                baseline_messages.c.value, "$.message.role"
-                            )
+                            json_value(baseline_messages.c.value, "$.message.role", session)
                         )
                         .where(
                             ~func.coalesce(
-                                func.json_extract(
-                                    baseline_messages.c.value, "$.message._no_save"
-                                ),
+                                json_value(baseline_messages.c.value, "$.message._no_save", session),
                                 False,
                             )
                         )
@@ -1003,14 +1027,14 @@ class SQLiteDatabase(BaseDatabase):
                         # Older databases may have an automatic snapshot for this position.
                         snapshot_id = (
                             await session.execute(
-                                text("""SELECT event_id FROM conversation_events
+                                conversation_text("""SELECT event_id FROM conversation_events
                                     WHERE conversation_ref=(SELECT conversation_ref
                                         FROM conversation_events WHERE event_id=:turn_id)
                                       AND type='context.rebased'
                                       AND json_extract(payload,'$.reason')='snapshot'
                                       AND json_extract(payload,'$.origin')='system'
                                       AND json_extract(payload,'$.source_event_id')=:source
-                                    ORDER BY seq DESC LIMIT 1"""),
+                                    ORDER BY seq DESC LIMIT 1""", session),
                                 {
                                     "turn_id": turn_id,
                                     "source": new_history.context_event_id,
@@ -1748,24 +1772,9 @@ class SQLiteDatabase(BaseDatabase):
         async with self.get_db() as session:
             session: AsyncSession
             async with session.begin():
-                query = select(Preference).where(
-                    Preference.scope == scope,
-                    Preference.scope_id == scope_id,
-                    Preference.key == key,
-                )
-                result = await session.execute(query)
-                existing_preference = result.scalar_one_or_none()
-                if existing_preference:
-                    existing_preference.value = value
-                else:
-                    new_preference = Preference(
-                        scope=scope,
-                        scope_id=scope_id,
-                        key=key,
-                        value=value,
-                    )
-                    session.add(new_preference)
-                return existing_preference or new_preference
+                statement = upsert(Preference, self.engine).values(scope=scope, scope_id=scope_id, key=key, value=value)
+                statement = statement.on_conflict_do_update(index_elements=["scope", "scope_id", "key"], set_={"value": statement.excluded.value}).returning(Preference)
+                return (await session.execute(statement)).scalar_one()
 
     async def get_preference(self, scope, scope_id, key):
         """Get a preference by key."""
@@ -2468,7 +2477,7 @@ class SQLiteDatabase(BaseDatabase):
             Persisted UMO alias record.
         """
         now = datetime.now(UTC)
-        statement = sqlite_insert(UmoAlias).values(
+        statement = upsert(UmoAlias, self.engine).values(
             umo=umo,
             creator_sender_id=creator_sender_id,
             auto_name=auto_name,
@@ -2508,7 +2517,7 @@ class SQLiteDatabase(BaseDatabase):
             auto_name: Name discovered from the inbound platform message.
         """
         now = datetime.now(UTC)
-        statement = sqlite_insert(UmoAlias).values(
+        statement = upsert(UmoAlias, self.engine).values(
             umo=umo,
             creator_sender_id=creator_sender_id,
             auto_name=auto_name,
@@ -2570,7 +2579,7 @@ class SQLiteDatabase(BaseDatabase):
         if not sender_id:
             return
         now = datetime.now(UTC)
-        statement = sqlite_insert(UmoSender).values(
+        statement = upsert(UmoSender, self.engine).values(
             umo=umo,
             sender_id=sender_id,
             sender_name=sender_name,
@@ -2632,9 +2641,8 @@ class SQLiteDatabase(BaseDatabase):
                 )
             )
         # Derive the instance ID from UMO; deduplicate before limiting results.
-        platform_id = func.substr(
-            UmoSender.umo, 1, func.instr(col(UmoSender.umo) + ":", ":") - 1
-        )
+        position = func.strpos if self.engine.dialect.name == "postgresql" else func.instr
+        platform_id = func.substr(UmoSender.umo, 1, position(col(UmoSender.umo) + ":", ":") - 1)
         ranked = query.with_only_columns(
             col(UmoSender.id),
             func.row_number()
@@ -2884,6 +2892,10 @@ class SQLiteDatabase(BaseDatabase):
                 )
                 if job_id:
                     job.job_id = job_id
+                if job_id and self.engine.dialect.name == "postgresql":
+                    statement = upsert(CronJob, self.engine).values(**job.model_dump(exclude={"id"})).on_conflict_do_nothing(index_elements=["job_id"])
+                    await session.execute(statement)
+                    return (await session.execute(select(CronJob).where(CronJob.job_id == job_id))).scalar_one()
                 session.add(job)
                 await session.flush()
                 await session.refresh(job)

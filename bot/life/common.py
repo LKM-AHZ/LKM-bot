@@ -20,7 +20,9 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import numpy as np
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+
+from bot.core.db.dialect import SCHEMA_LOCK
 from sqlmodel import col
 
 from bot import logger
@@ -45,6 +47,8 @@ async def ensure_tables(db_helper: Any, *models: Any) -> None:
     """
     async with db_helper.get_db() as session:
         connection = await session.connection()
+        if connection.dialect.name == "postgresql":
+            await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SCHEMA_LOCK})
         for model in models:
             await connection.run_sync(
                 lambda sync_connection, model=model: (

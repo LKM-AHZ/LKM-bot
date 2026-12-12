@@ -1,8 +1,9 @@
 import asyncio
+import hashlib
 import json
 import re
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,8 @@ from apscheduler.triggers.date import DateTrigger
 from bot import logger
 from bot.core.db import BaseDatabase
 from bot.core.db.po import CronJob
+from bot.core.distributed.lease import Lease
+from bot.core.distributed.runtime import consume_once, enabled as distributed_enabled
 from bot.lkm import authz
 
 if TYPE_CHECKING:
@@ -117,6 +120,9 @@ class CronJobManager:
         self._basic_handlers: dict[str, Callable[..., Any]] = {}
         self._lock = asyncio.Lock()
         self._started = False
+        self._leader_task = None
+        self._leader_lease = None
+        self._schedule_signatures = {}
         # The scheduler may start early via _schedule_job; track DB sync separately.
         self._db_synced = False
         self._running_tasks: dict[str, set[asyncio.Task]] = {}
@@ -127,6 +133,10 @@ class CronJobManager:
 
     async def start(self, ctx: "Context") -> None:
         self.ctx: Context = ctx  # star context
+        if distributed_enabled():
+            if self._leader_task is None:
+                self._leader_task = asyncio.create_task(self._campaign(), name="bot-cron-leader")
+            return
         async with self._lock:
             if self._db_synced:
                 return
@@ -137,6 +147,10 @@ class CronJobManager:
             self._db_synced = True
 
     async def shutdown(self) -> None:
+        if self._leader_task is not None:
+            task, self._leader_task = self._leader_task, None
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         async with self._lock:
             if not self._started:
                 return
@@ -144,6 +158,81 @@ class CronJobManager:
             await asyncio.sleep(0)
             self._started = False
             self._db_synced = False
+
+    async def _campaign(self):
+        while True:
+            lease = Lease("cron:leader", engine=self.db.engine)
+            try:
+                if not await lease.acquire():
+                    await asyncio.sleep(2)
+                    continue
+                self._leader_lease = lease
+                self.scheduler = AsyncIOScheduler()
+                self.scheduler.start()
+                self._started = True
+                self._schedule_signatures.clear()
+                await lease.supervise(self._reconcile_loop, self._stop_leader)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Cron leader stopped; waiting to campaign again")
+                await asyncio.sleep(2)
+            finally:
+                self._leader_lease = None
+                await lease.release()
+
+    async def _stop_leader(self):
+        if self._started:
+            self.scheduler.shutdown(wait=False)
+            self._started = False
+        tasks = {task for running in self._running_tasks.values() for task in running}
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._schedule_signatures.clear()
+        self._db_synced = False
+
+    async def _reconcile_loop(self):
+        while True:
+            jobs = await self.db.list_cron_jobs()
+            active = {job.job_id for job in jobs if job.enabled and (job.persistent or job.job_id in self._basic_handlers)}
+            for scheduled in self.scheduler.get_jobs():
+                if scheduled.id not in active:
+                    self.scheduler.remove_job(scheduled.id)
+                    self._schedule_signatures.pop(scheduled.id, None)
+            for job in jobs:
+                if job.job_id not in active:
+                    continue
+                if job.job_type == "basic" and job.job_id not in self._basic_handlers:
+                    continue
+                signature = json.dumps([job.cron_expression, job.timezone, job.payload, job.run_once], sort_keys=True, default=str)
+                if self._schedule_signatures.get(job.job_id) != signature:
+                    self._schedule_job(job)
+                    self._schedule_signatures[job.job_id] = signature
+            self._db_synced = True
+            await asyncio.sleep(2)
+
+    async def _run_scheduled(self, job_id, scheduled_at):
+        if not self._leader_lease or not self._leader_lease.owned:
+            return
+        try:
+            if await consume_once("cron:execution", f"{job_id}:{scheduled_at}", 366*86400):
+                await self._run_job(job_id)
+        finally:
+            if self._leader_lease and self._leader_lease.owned:
+                job = await self.db.get_cron_job(job_id)
+                if job and job.enabled and not job.run_once:
+                    trigger = self._build_trigger(job)
+                    previous = datetime.fromisoformat(scheduled_at)
+                    following = trigger.get_next_fire_time(previous, datetime.now(UTC))
+                    if following is not None:
+                        self._schedule_ha(job, following)
+
+    def _schedule_ha(self, job, scheduled_at):
+        self.scheduler.add_job(self._run_scheduled, id=job.job_id,
+            trigger=DateTrigger(run_date=scheduled_at), args=[job.job_id, scheduled_at.astimezone(UTC).isoformat()],
+            replace_existing=True, misfire_grace_time=300)
+        asyncio.create_task(self.db.update_cron_job(job.job_id, next_run_time=scheduled_at))
 
     async def sync_from_db(self) -> None:
         jobs = await self.db.list_cron_jobs()
@@ -173,7 +262,12 @@ class CronJobManager:
         enabled: bool = True,
         persistent: bool = False,
     ) -> CronJob:
+        registration_id = None
+        if distributed_enabled():
+            identity = f"{handler.__module__}:{handler.__qualname__}:{name}"
+            registration_id = "basic-" + hashlib.sha256(identity.encode()).hexdigest()[:48]
         job = await self.db.create_cron_job(
+            job_id=registration_id,
             name=name,
             job_type="basic",
             cron_expression=cron_expression,
@@ -328,6 +422,21 @@ class CronJobManager:
             raise CronJobSchedulingError(str(e)) from e
 
     def _schedule_job(self, job: CronJob) -> None:
+        if distributed_enabled():
+            if not self._leader_lease or not self._leader_lease.owned:
+                return
+            trigger = self._build_trigger(job)
+            now = datetime.now(UTC)
+            scheduled_at = trigger.get_next_fire_time(None, now)
+            stored = job.next_run_time
+            if stored is not None:
+                if stored.tzinfo is None:
+                    stored = stored.replace(tzinfo=UTC)
+                if now-timedelta(seconds=300) <= stored <= now:
+                    scheduled_at = stored
+            if scheduled_at is not None:
+                self._schedule_ha(job, scheduled_at)
+            return
         if not self._started:
             self.scheduler.start()
             self._started = True

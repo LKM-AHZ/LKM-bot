@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from contextlib import asynccontextmanager
@@ -5,7 +6,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from sqlalchemy import Column, DateTime, Text, bindparam
+from sqlalchemy import Column, DateTime, Text, bindparam, cast
+from sqlalchemy.dialects.postgresql import JSONB
+
+from bot.core.db.dialect import SCHEMA_LOCK
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import Field, MetaData, SQLModel, col, func, select, text
@@ -51,7 +55,18 @@ class Document(BaseDocModel, table=True):
 class DocumentStorage:
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
-        self.DATABASE_URL = f"sqlite+aiosqlite:///{db_path}"
+        from bot.core import db_helper
+        from bot.core.utils.bot_path import get_bot_data_path
+
+        self._shared = db_helper.engine.dialect.name == "postgresql"
+        self._root_engine = db_helper.engine
+        self._schema = None
+        if self._shared:
+            relative = Path(db_path).resolve().relative_to(Path(get_bot_data_path()).resolve()).as_posix()
+            self._schema = "bot_vec_" + hashlib.sha256(relative.encode()).hexdigest()[:24]
+            self.DATABASE_URL = db_helper.DATABASE_URL
+        else:
+            self.DATABASE_URL = f"sqlite+aiosqlite:///{db_path}"
         self.engine: AsyncEngine | None = None
         self.async_session_maker: sessionmaker | None = None
         self.sqlite_init_path = os.path.join(
@@ -65,8 +80,19 @@ class DocumentStorage:
 
     async def initialize(self) -> None:
         """Initialize the SQLite database and create the documents table if it doesn't exist."""
+        if self._shared:
+            async with self._root_engine.begin() as conn:
+                await conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SCHEMA_LOCK})
+                await conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{self._schema}"'))
         await self.connect()
         async with self.engine.begin() as conn:  # type: ignore
+            if self._shared:
+                await conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SCHEMA_LOCK})
+                await conn.run_sync(BaseDocModel.metadata.create_all)
+                await conn.execute(text("CREATE INDEX IF NOT EXISTS idx_documents_search ON documents USING gin (to_tsvector('simple',text))"))
+                for field in ("kb_doc_id", "user_id"):
+                    await conn.execute(text(f"CREATE INDEX IF NOT EXISTS idx_documents_{field} ON documents ((metadata::jsonb->>'{field}'))"))
+                return
             # Create tables using SQLModel
             await conn.run_sync(BaseDocModel.metadata.create_all)
 
@@ -210,6 +236,8 @@ class DocumentStorage:
                 self.DATABASE_URL,
                 echo=False,
                 future=True,
+                pool_pre_ping=True,
+                connect_args={"options": f"-csearch_path={self._schema}"} if self._shared else {},
             )
             self.async_session_maker = sessionmaker(
                 self.engine,  # type: ignore
@@ -265,7 +293,7 @@ class DocumentStorage:
 
             for key, val in metadata_filters.items():
                 query = query.where(
-                    text(f"json_extract(metadata, '$.{key}') = :filter_{key}"),
+                    cast(Document.metadata_, JSONB)[key].astext == str(val) if self._shared else text(f"json_extract(metadata, '$.{key}') = :filter_{key}"),
                 ).params(**{f"filter_{key}": val})
 
             if ids is not None and len(ids) > 0:
@@ -431,7 +459,7 @@ class DocumentStorage:
 
             for key, val in metadata_filters.items():
                 query = query.where(
-                    text(f"json_extract(metadata, '$.{key}') = :filter_{key}"),
+                    cast(Document.metadata_, JSONB)[key].astext == str(val) if self._shared else text(f"json_extract(metadata, '$.{key}') = :filter_{key}"),
                 ).params(**{f"filter_{key}": val})
 
             result = await session.execute(query)
@@ -461,7 +489,7 @@ class DocumentStorage:
             if metadata_filters:
                 for key, val in metadata_filters.items():
                     query = query.where(
-                        text(f"json_extract(metadata, '$.{key}') = :filter_{key}"),
+                        cast(Document.metadata_, JSONB)[key].astext == str(val) if self._shared else text(f"json_extract(metadata, '$.{key}') = :filter_{key}"),
                     ).params(**{f"filter_{key}": val})
 
             result = await session.execute(query)
@@ -538,6 +566,16 @@ class DocumentStorage:
         """
         if limit <= 0:
             return []
+        if self._shared:
+            query = " | ".join(token.replace("'", " ").replace(":", " ") for token in query_tokens if token.strip())
+            if not query:
+                return []
+            async with self.get_session() as session:
+                rows = await session.execute(text("""SELECT id,doc_id,text,metadata,created_at,updated_at,
+                    -ts_rank_cd(to_tsvector('simple',text),websearch_to_tsquery('simple',:query)) AS score
+                    FROM documents WHERE to_tsvector('simple',text) @@ websearch_to_tsquery('simple',:query)
+                    ORDER BY score,id LIMIT :limit"""), {"query": " OR ".join(query_tokens), "limit": limit})
+                return [dict(row) for row in rows.mappings()]
         if not await self.ensure_fts_index():
             return None
 

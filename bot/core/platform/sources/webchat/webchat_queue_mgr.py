@@ -1,11 +1,17 @@
 import asyncio
+import json
+import time
+import uuid
 from collections.abc import Awaitable, Callable
 
 from bot import logger
+from bot.core.distributed.runtime import enabled, redis_client, state_key, sync_redis_client
 
 
 class WebChatQueueMgr:
     def __init__(self, queue_maxsize: int = 128, back_queue_maxsize: int = 512) -> None:
+        self._shared_readers = {}
+        self._shared_tokens = {}
         self.queues: dict[str, asyncio.Queue] = {}
         """Conversation ID to asyncio.Queue mapping"""
         self.back_queues: dict[str, asyncio.Queue] = {}
@@ -38,7 +44,14 @@ class WebChatQueueMgr:
                 maxsize=self.back_queue_maxsize
             )
             self._back_queue_close_events[request_id] = asyncio.Event()
+        if enabled() and request_id not in self._shared_readers:
+            token = uuid.uuid4().hex
+            self._shared_tokens[request_id] = token
+            sync_redis_client().set(state_key("livechat:request", request_id), token, ex=45)
+            self._shared_readers[request_id] = asyncio.create_task(self._read_shared(request_id, token))
         if conversation_id:
+            if enabled():
+                sync_redis_client().zadd(state_key("livechat:conversation", conversation_id), {request_id: time.time()+45})
             self._request_conversation[request_id] = conversation_id
             if conversation_id not in self._conversation_back_requests:
                 self._conversation_back_requests[conversation_id] = set()
@@ -55,6 +68,15 @@ class WebChatQueueMgr:
         Returns:
             Whether an active response queue accepted the payload.
         """
+        if enabled():
+            result = await redis_client().eval("""
+                if not redis.call('EXISTS',KEYS[1]) then return 0 end
+                if redis.call('LLEN',KEYS[2]) >= tonumber(ARGV[2]) then return -1 end
+                redis.call('RPUSH',KEYS[2],ARGV[1]); redis.call('EXPIRE',KEYS[2],60); return 1
+            """, 2, state_key("livechat:request", request_id), state_key("livechat:response", request_id), json.dumps(data, allow_nan=False), self.back_queue_maxsize)
+            if result < 0:
+                raise RuntimeError("Shared WebChat response queue is full")
+            return bool(result)
         queue = self.back_queues.get(request_id)
         close_event = self._back_queue_close_events.get(request_id)
         if queue is None or close_event is None or close_event.is_set():
@@ -83,8 +105,50 @@ class WebChatQueueMgr:
                     task.cancel()
             await asyncio.gather(put_task, close_task, return_exceptions=True)
 
+    async def _read_shared(self, request_id, token):
+        redis = redis_client()
+        owner_key = state_key("livechat:request", request_id)
+        response_key = state_key("livechat:response", request_id)
+        heartbeat = 0.0
+        try:
+            while request_id in self.back_queues:
+                if time.monotonic() >= heartbeat:
+                    owned = await redis.eval("if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('EXPIRE',KEYS[1],45) end return 0", 1, owner_key, token)
+                    if not owned:
+                        raise RuntimeError("WebChat response ownership changed")
+                    conversation = self._request_conversation.get(request_id)
+                    if conversation:
+                        key = state_key("livechat:conversation", conversation)
+                        await redis.zadd(key, {request_id: time.time()+45})
+                        await redis.expire(key, 120)
+                    heartbeat = time.monotonic()+10
+                item = await redis.blpop(response_key, timeout=1)
+                if item:
+                    await self.back_queues[request_id].put(json.loads(item[1]))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Shared WebChat response reader stopped")
+            queue = self.back_queues.get(request_id)
+            if queue is not None:
+                # Wake the websocket/HTTP reader so it can reconnect and read history.
+                if queue.full():
+                    queue.get_nowait()
+                queue.put_nowait({"type": "error", "data": "Shared response channel unavailable", "streaming": False})
+                self._back_queue_close_events[request_id].set()
+
     def remove_back_queue(self, request_id: str):
         """Remove back queue for the given request ID"""
+        if enabled():
+            task = self._shared_readers.pop(request_id, None)
+            if task is not None:
+                task.cancel()
+            token = self._shared_tokens.pop(request_id, None)
+            if token:
+                sync_redis_client().eval("if redis.call('GET',KEYS[1]) == ARGV[1] then redis.call('DEL',KEYS[1],KEYS[2]); return 1 end return 0", 2, state_key("livechat:request", request_id), state_key("livechat:response", request_id), token)
+            conversation = self._request_conversation.get(request_id)
+            if conversation:
+                sync_redis_client().zrem(state_key("livechat:conversation", conversation), request_id)
         close_event = self._back_queue_close_events.pop(request_id, None)
         if close_event is not None:
             close_event.set()
@@ -120,6 +184,11 @@ class WebChatQueueMgr:
 
     def list_back_request_ids(self, conversation_id: str) -> list[str]:
         """List active back-queue request IDs for a conversation."""
+        if enabled():
+            redis = sync_redis_client()
+            key = state_key("livechat:conversation", conversation_id)
+            redis.zremrangebyscore(key, "-inf", time.time())
+            return redis.zrange(key, 0, -1)
         return list(self._conversation_back_requests.get(conversation_id, set()))
 
     def has_queue(self, conversation_id: str) -> bool:

@@ -9,10 +9,10 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from sqlalchemy import delete, desc, func, select
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import col
 
 from bot import logger
+from bot.core.db.dialect import upsert
 from bot.core.db import BaseDatabase
 from bot.life.common import ensure_tables
 from bot.life.config import PersonConfig
@@ -294,7 +294,7 @@ class PersonStore:
             return {"inserted": 0, "conflicts": conflicts}
         async with self.db.get_db() as session:
             result = await session.execute(
-                sqlite_insert(LifePersonFact)
+                upsert(LifePersonFact, self.db.engine)
                 .values(payload)
                 .on_conflict_do_nothing(
                     index_elements=["session_key", "person_id", "fact_hash"],

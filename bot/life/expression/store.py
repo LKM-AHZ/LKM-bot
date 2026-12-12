@@ -8,9 +8,9 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from sqlalchemy import desc, func, select
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import col
 
+from bot.core.db.dialect import upsert
 from bot.core.db import BaseDatabase
 from bot.life.common import CursorStoreMixin, delete_rows, ensure_tables, get_row
 from bot.life.expression.models import LifeExpression, LifeExpressionCursor
@@ -286,7 +286,7 @@ class ExpressionStore(CursorStoreMixin):
             return 0
         async with self.db.get_db() as session:
             result = await session.execute(
-                sqlite_insert(LifeExpression)
+                upsert(LifeExpression, self.db.engine)
                 .values(list(rows))
                 .on_conflict_do_nothing(
                     index_elements=["session_key", "checksum"],

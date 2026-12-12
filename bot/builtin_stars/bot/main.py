@@ -14,6 +14,7 @@ from bot.core.utils.session_waiter import (
     DefaultSessionFilter,
     SessionController,
     SessionWaiter,
+    register_shared_session_handler,
 )
 
 from .group_chat_context import GroupChatContext
@@ -30,6 +31,7 @@ def _iter_message_components(event: BotMessageEvent):
 class Main(star.Star):
     def __init__(self, context: star.Context) -> None:
         self.context = context
+        register_shared_session_handler("builtin:empty-mention:v1", self._recover_empty_mention)
         self.group_chat_context = None
         try:
             self.group_chat_context = GroupChatContext(
@@ -44,6 +46,25 @@ class Main(star.Star):
             )
         except BaseException as e:
             logger.error(f"group chat context init failed: {e}")
+
+    async def _recover_empty_mention(self, controller, event):
+        """Resume a pending mention without depending on the departed coroutine.
+
+        Args:
+            controller: Shared session continuation.
+            event: Authorized follow-up message.
+        """
+        if not event.message_str or not event.message_str.strip():
+            return
+        event.message_obj.message.insert(0, Comp.At(qq=event.get_self_id(), name=event.get_self_id()))
+        new_event = copy.copy(event)
+        new_event.is_wake = False
+        new_event.is_at_or_wake_command = False
+        new_event._extras = dict(event.get_extra())
+        new_event.set_extra("_ha_follow_up", True)
+        self.context.get_event_queue().put_nowait(new_event)
+        controller.stop()
+        event.stop_event()
 
     async def terminate(self) -> None:
         manager = self.context.conversation_manager
@@ -112,6 +133,7 @@ class Main(star.Star):
                 new_event.is_wake = False
                 new_event.is_at_or_wake_command = False
                 new_event._extras = dict(event.get_extra())
+                new_event.set_extra("_ha_follow_up", True)
                 if prepare_group_context:
                     pending_follow_up = new_event
                 else:
@@ -120,7 +142,8 @@ class Main(star.Star):
                 controller.stop()
 
             waiter = SessionWaiter(
-                DefaultSessionFilter(), event.unified_msg_origin, False
+                DefaultSessionFilter(), event.unified_msg_origin, False,
+                recovery_handler="builtin:empty-mention:v1"
             )
             try:
                 # A queued follow-up can run at the first yield.

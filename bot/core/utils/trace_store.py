@@ -697,7 +697,9 @@ def get_trace_store(config: Mapping[str, Any] | None = None) -> TraceStore:
                 from bot.core import bot_config
 
                 config = bot_config
-            path = Path(config.get("trace_db_path") or "logs/traces.db")
+            import os
+
+            path = Path(os.environ.get("LKM_BOT_TRACE_DB_PATH") or config.get("trace_db_path") or "logs/traces.db")
             if not path.is_absolute():
                 path = Path(get_bot_data_path()) / path
             _store = TraceStore(path.resolve(), config)

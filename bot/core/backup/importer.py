@@ -597,7 +597,9 @@ class BotImporter:
             linearize_legacy_events,
             migrate_conversations,
         )
-        from bot.core.db.po import ConversationV2
+        from bot.core.db.dialect import begin_write
+
+from bot.core.db.po import ConversationV2
 
         if data.get("conversations") and data.get("conversations_v3"):
             raise ValueError("Backup contains ambiguous V2 and V3 conversations")
@@ -662,8 +664,9 @@ class BotImporter:
 
         async with self.main_db.get_db() as session:
             async with session.begin():
-                await session.execute(text("BEGIN IMMEDIATE"))
-                await session.execute(text("PRAGMA defer_foreign_keys=ON"))
+                await begin_write(session)
+                if session.get_bind().dialect.name == "sqlite":
+                    await session.execute(text("PRAGMA defer_foreign_keys=ON"))
                 if "conversations" in data:
                     connection = await session.connection()
                     await connection.run_sync(

@@ -16,6 +16,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from bot import logger
 from bot.core import sp
+from bot.core.distributed.runtime import enabled, redis_client, state_key, sync_redis_client
 from bot.core.core_lifecycle import BotCoreLifecycle
 from bot.core.platform.sources.webchat.message_parts_helper import (
     build_webchat_message_parts,
@@ -158,10 +159,24 @@ class LiveChatService:
             raise LiveChatAuthError("Invalid token")
         return username
 
-    def create_session(self, username: str) -> LiveChatSession:
+    def create_session(self, username: str, resume_session_id: str | None = None) -> LiveChatSession:
         session_id = f"webchat_live!{username}!{uuid.uuid4()}"
         session = LiveChatSession(session_id, username)
-        self.sessions[session_id] = session
+        if enabled():
+            redis = sync_redis_client()
+            if resume_session_id:
+                raw = redis.get(state_key("livechat:session", resume_session_id))
+                stored = json.loads(raw) if raw else None
+                if not stored or stored["username"] != username:
+                    raise LiveChatAuthError("Unknown LiveChat session")
+                session.session_id = resume_session_id
+                session.conversation_id = stored["conversation_id"]
+            session.connection_token = uuid.uuid4().hex
+            owner = state_key("livechat:connection", session.session_id)
+            if not redis.set(owner, session.connection_token, nx=True, ex=45):
+                raise LiveChatAuthError("LiveChat session is already connected")
+            redis.set(state_key("livechat:session", session.session_id), json.dumps({"username": username, "conversation_id": session.conversation_id}), ex=86400)
+        self.sessions[session.session_id] = session
         return session
 
     async def cleanup_session(self, session: LiveChatSession) -> None:
@@ -169,6 +184,8 @@ class LiveChatService:
             await self.cleanup_chat_subscriptions(session)
             session.cleanup()
             del self.sessions[session.session_id]
+            if enabled():
+                await redis_client().eval("if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0", 1, state_key("livechat:connection", session.session_id), session.connection_token)
 
     async def run_websocket_session(
         self,
@@ -178,6 +195,7 @@ class LiveChatService:
         receive_json: ReceiveJson,
         send_json: SendJson,
         close: CloseWebSocket,
+        resume_session_id: str | None = None,
     ) -> None:
         try:
             username = self.authenticate_token(token)
@@ -185,7 +203,28 @@ class LiveChatService:
             await close(1008, str(exc))
             return
 
-        live_session = self.create_session(username)
+        try:
+            live_session = self.create_session(username, resume_session_id)
+        except Exception:
+            await close(1013, "Shared LiveChat session unavailable")
+            return
+        async def heartbeat():
+            if not enabled():
+                return
+            redis = redis_client()
+            try:
+                while True:
+                    await asyncio.sleep(10)
+                    renewed = await redis.eval("if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('EXPIRE',KEYS[1],45) end return 0", 1, state_key("livechat:connection", live_session.session_id), live_session.connection_token)
+                    if not renewed:
+                        await close(1013, "LiveChat connection ownership lost")
+                        return
+                    await redis.expire(state_key("livechat:session", live_session.session_id), 86400)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                await close(1013, "Shared LiveChat state unavailable")
+        heartbeat_task = asyncio.create_task(heartbeat())
         logger.info(f"[Live Chat] WebSocket 连接建立: {username}")
 
         def finish_chat_request(
@@ -211,6 +250,8 @@ class LiveChatService:
                 )
 
         try:
+            if enabled():
+                await send_json({"ct": "live", "t": "session", "session_id": live_session.session_id, "conversation_id": live_session.conversation_id})
             while True:
                 message = await receive_json()
                 ct = force_ct or message.get("ct", "live")
@@ -270,6 +311,8 @@ class LiveChatService:
             logger.error(f"[Live Chat] WebSocket 错误: {exc}", exc_info=True)
 
         finally:
+            heartbeat_task.cancel()
+            await asyncio.gather(heartbeat_task, return_exceptions=True)
             await self.cleanup_session(live_session)
             logger.info(f"[Live Chat] WebSocket 连接关闭: {username}")
 

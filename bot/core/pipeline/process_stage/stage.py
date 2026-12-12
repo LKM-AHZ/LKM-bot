@@ -12,7 +12,7 @@ from bot.core.message.message_event_result import MessageChain
 from bot.core.platform.bot_message_event import BotMessageEvent
 from bot.core.provider.entities import ProviderRequest
 from bot.core.star.star_handler import StarHandlerMetadata
-from bot.core.utils.session_waiter import FILTERS, USER_SESSIONS, SessionWaiter
+from bot.core.utils.session_waiter import SessionWaiter
 
 from ..context import PipelineContext
 from ..stage import Stage, register_stage
@@ -40,14 +40,9 @@ class ProcessStage(Stage):
     ) -> AsyncGenerator[None, None]:
         """处理事件"""
         # Dispatch after access/safety checks and preprocessing, before plugins.
-        for session_filter in (
-            ()
-            if isinstance(event.get_ui_interaction(), UIInteraction)
-            else tuple(FILTERS)
-        ):
-            session_id = session_filter.filter(event)
-            session = USER_SESSIONS.get(session_id)
-            if session and not session.session_controller.future.done():
+        if not isinstance(event.get_ui_interaction(), UIInteraction):
+            session_id = await SessionWaiter.matching(event)
+            if session_id is not None:
                 await SessionWaiter.trigger(session_id, event)
                 event.stop_event()
                 return

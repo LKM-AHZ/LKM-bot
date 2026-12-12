@@ -36,10 +36,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, desc, func, select
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import SQLModel, col
 
 from bot import logger
+from bot.core.db.dialect import upsert
 from bot.core.db import BaseDatabase
 from bot.core.db.po import PlatformMessageHistory
 from bot.life.common import ensure_tables
@@ -723,7 +723,7 @@ class MigrationService:
             return 0, 0
         async with self.db.get_db() as session:
             result = await session.execute(
-                sqlite_insert(model).values(rows).on_conflict_do_nothing()
+                upsert(model, self.db.engine).values(rows).on_conflict_do_nothing()
             )
             await session.commit()
             written = max(int(result.rowcount or 0), 0)  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount

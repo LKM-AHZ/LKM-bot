@@ -221,6 +221,7 @@ class ConversationEvent(SQLModel, table=True):
             "conversation_ref",
             "seq",
             sqlite_where=text("type IN ('message.appended', 'context.rebased')"),
+            postgresql_where=text("type IN ('message.appended', 'context.rebased')"),
         ),
     )
 

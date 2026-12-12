@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from bot.core.config.default import DB_PATH
+from bot.core.config.default import DATABASE_URL, DB_PATH
+from bot.core.db.sync_store import shared_state_connection
 from bot.core.message.components import InteractiveView
 from bot.core.message.message_event_result import MessageChain
 
@@ -234,6 +235,7 @@ class ViewStore:
 
     def __init__(self, path: Path | None = None):
         self.path = path if path is not None else Path(DB_PATH)
+        self.database_url = DATABASE_URL if path is None and DATABASE_URL.startswith("postgresql") else None
 
     @contextmanager
     def connect(self):
@@ -242,6 +244,10 @@ class ViewStore:
         Yields:
             A connection with dictionary-style rows, closed on exit.
         """
+        if self.database_url:
+            with shared_state_connection(self.database_url) as db:
+                yield db
+            return
         with closing(sqlite3.connect(self.path, timeout=30)) as db, db:
             db.row_factory = sqlite3.Row
             yield db
@@ -291,7 +297,7 @@ class ViewStore:
         with self.connect() as db:
             stored = {**record, "data": json.dumps(record["data"], ensure_ascii=False)}
             db.execute(
-                "INSERT INTO interactive_views VALUES "
+                "INSERT INTO interactive_views (id,owner,session_id,platform_id,history_platform_id,module,name,version,revision,data,text,message_id,run_id) VALUES "
                 "(:id,:owner,:session_id,:platform_id,:history_platform_id,"
                 ":module,:name,:version,:revision,:data,:text,:message_id,:run_id)",
                 stored,
@@ -402,7 +408,7 @@ class ViewStore:
                     "The view has changed. Review it and try again.",
                 )
             db.execute(
-                "INSERT INTO interactive_view_actions VALUES (?,?,?,?,?,NULL)",
+                "INSERT INTO interactive_view_actions (view_id,id,request,started,status,result) VALUES (?,?,?,?,?,NULL)",
                 (view_id, request.interaction_id, encoded, time.time(), "running"),
             )
         return None

@@ -230,3 +230,30 @@ _私は、高性能ですから!_
 
 <img src="https://files.bot.app/watashiwa-koseino-desukara.gif" width="100"/>
 </div>
+
+
+## High availability deployments
+
+Set `LKM_BOT_DATABASE_URL` to a shared PostgreSQL database (psycopg), configure
+`LKM_BOT_REDIS_URL` or `LKM_BOT_REDIS_SENTINELS`, and provide the same
+`LKM_BOT_DASHBOARD_JWT_SECRET` on every replica. PostgreSQL deployments require
+shared Redis and a session secret of at least 32 characters. `LKM_BOT_HA=true`
+rejects SQLite fallback. Standalone SQLite remains available without HA.
+
+The root repository owns the two-replica Kubernetes deployment, RWX storage,
+PDB, account leadership, three-image release bundle and `migrate-bot` gate.
+Applications use `LKM_BOT_MIGRATE_ON_START=false`; the migration job runs
+`python -m bot.core.db.migrate` before rollout. `scripts/migrate_sqlite_to_pg.py`
+imports frozen SQLite sources read-only, rejects conflicting destination rows,
+and reports per-table counts and checksums. Keep both runtimes stopped during import.
+
+Telegram polling, Lark sockets and Discord use account leases with PostgreSQL
+session locks. Cron and Life background tasks elect leaders too. Redis failures
+reject replay-sensitive operations. Platform sends with unknown outcomes are not
+automatically retried. Plugins must register recoverable session callbacks and
+store explicit JSON continuation state; arbitrary closures and local Python
+objects cannot survive a process failure. Shared plugin files do not install
+Python dependencies on other pods: ship those dependencies in the common image.
+
+The root `docs/BOT_HA.md` describes provisioning, cutover, recovery and acceptance.
+The HA changes have not been checked, tested, built, migrated or deployed yet.

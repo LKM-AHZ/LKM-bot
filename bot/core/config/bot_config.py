@@ -1,11 +1,15 @@
 import asyncio
 import copy
 import enum
+import hashlib
 import json
 import logging
 import os
 import tempfile
 import threading
+from pathlib import Path
+
+from filelock import FileLock
 
 from bot.core.utils.auth_password import (
     generate_dashboard_password,
@@ -46,6 +50,14 @@ class BotConfig(dict):
         default_config: dict = DEFAULT_CONFIG,
         schema: dict | None = None,
     ) -> None:
+        if os.environ.get("LKM_BOT_HA", "").lower() in {"1", "true"}:
+            Path(config_path).parent.mkdir(parents=True, exist_ok=True)
+            with FileLock(str(config_path)+".init.lock", timeout=30):
+                self._initialize_config(config_path, default_config, schema)
+        else:
+            self._initialize_config(config_path, default_config, schema)
+
+    def _initialize_config(self, config_path, default_config, schema):
         super().__init__()
 
         # 调用父类的 __setattr__ 方法，防止保存配置时将此属性写入配置文件
@@ -105,6 +117,10 @@ class BotConfig(dict):
             self.save_config()
 
         self.update(conf)
+        object.__setattr__(self, "_shared_config_digest", hashlib.sha256(Path(config_path).read_bytes()).hexdigest())
+        jwt_secret = os.environ.get("LKM_BOT_DASHBOARD_JWT_SECRET", "")
+        if jwt_secret and "dashboard" in self:
+            self["dashboard"]["jwt_secret"] = jwt_secret
 
     def _reset_generated_dashboard_password(self, conf: dict) -> None:
         generated_password = self._resolve_initial_dashboard_password()
@@ -302,6 +318,8 @@ class BotConfig(dict):
             if replace_config:
                 self.update(replace_config)
             snapshot = copy.deepcopy(dict(self))
+            if os.environ.get("LKM_BOT_DASHBOARD_JWT_SECRET") and isinstance(snapshot.get("dashboard"), dict):
+                snapshot["dashboard"].pop("jwt_secret", None)
             revision = self._save_revision + 1
             object.__setattr__(self, "_save_revision", revision)
         return snapshot, revision
@@ -335,9 +353,18 @@ class BotConfig(dict):
                 json.dump(snapshot, f, indent=indent, ensure_ascii=False)
                 f.flush()
                 os.fsync(f.fileno())
-            with self._save_commit_lock:
+            shared = os.environ.get("LKM_BOT_HA", "").lower() in {"1", "true"}
+            from contextlib import nullcontext
+
+            with self._save_commit_lock, (FileLock(str(self.config_path)+".write.lock", timeout=30) if shared else nullcontext()):
+                expected = getattr(self, "_shared_config_digest", None)
+                if shared and expected is not None and Path(self.config_path).exists():
+                    actual = hashlib.sha256(Path(self.config_path).read_bytes()).hexdigest()
+                    if actual != expected:
+                        raise ValueError("Configuration changed on another replica; reload before saving")
                 if revision > self._save_committed_revision:
                     os.replace(temp_path, self.config_path)
+                    object.__setattr__(self, "_shared_config_digest", hashlib.sha256(Path(self.config_path).read_bytes()).hexdigest())
                     object.__setattr__(
                         self,
                         "_save_committed_revision",

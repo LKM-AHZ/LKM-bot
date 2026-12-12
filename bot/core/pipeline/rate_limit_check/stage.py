@@ -3,6 +3,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta
 
 from bot.core import logger
+from bot.core.distributed.runtime import enabled, rate_limit
 from bot.core.config.bot_config import RateLimitStrategy
 from bot.core.platform.bot_message_event import BotMessageEvent
 
@@ -57,6 +58,19 @@ class RateLimitStage(Stage):
             return
 
         umo = event.unified_msg_origin
+
+        if enabled():
+            while True:
+                try:
+                    delay = await rate_limit(umo, self.rate_limit_count, self.rate_limit_time.total_seconds())
+                except Exception:
+                    logger.warning("Shared rate-limit storage unavailable; rejecting event")
+                    return event.stop_event()
+                if delay <= 0:
+                    return
+                if self.rl_strategy == RateLimitStrategy.DISCARD.value:
+                    return event.stop_event()
+                await asyncio.sleep(delay + 0.05)
 
         async with self.locks[umo]:  # 确保同一会话不会并发修改队列
             now = datetime.now()

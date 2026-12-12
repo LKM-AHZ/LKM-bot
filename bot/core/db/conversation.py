@@ -14,6 +14,8 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import flag_modified
 from sqlmodel import col, delete, func, select, text, update
 
+from bot.core.db.dialect import begin_write, conversation_text, json_items, json_value
+
 from bot.core.db.po import (
     ConversationEvent,
     ConversationRead,
@@ -356,7 +358,7 @@ class ConversationStore:
             Newly committed metadata.
         """
         async with self.db.get_db() as session:
-            await session.execute(text("BEGIN IMMEDIATE"))
+            await begin_write(session)
             inherited = None
             if source_event_id:
                 source = (
@@ -793,9 +795,7 @@ class ConversationStore:
             return []
 
         # Use one bound parameter even when a page contains entire session groups.
-        conversation_ids = func.json_each(
-            json.dumps([conv.id for conv in conversations])
-        ).table_valued("value")
+        conversation_ids = json_items(json.dumps([conv.id for conv in conversations]), session, integers=True)
         token_usage = ConversationEvent.payload["token_usage"].as_integer()
         usage_query = (
             select(token_usage)
@@ -951,10 +951,7 @@ class ConversationStore:
                         ConversationEvent.conversation_ref == conv.id,
                         ConversationEvent.type == kind,
                         ConversationEvent.seq > start_event.seq,
-                        func.json_extract(
-                            ConversationEvent.payload,
-                            literal(f"$.{key}", literal_execute=True),
-                        )
+                        json_value(ConversationEvent.payload, f"$.{key}", session)
                         == payload.get(key, ""),
                     )
                     .correlate(start_event)
@@ -996,7 +993,7 @@ class ConversationStore:
         # Unary + removes VARCHAR affinity so JSON expression indexes can match
         # the reference value, rather than only their conversation prefix.
         await session.execute(
-            text("""UPDATE conversation_events AS old INDEXED BY ix_context_plugin_live
+            conversation_text("""UPDATE conversation_events AS old INDEXED BY ix_context_plugin_live
             SET payload=NULL
             WHERE old.conversation_ref=:owner AND old.type='context.rebased'
               AND json_extract(old.payload,'$.origin')='plugin' AND old.payload IS NOT NULL
@@ -1029,7 +1026,7 @@ class ConversationStore:
                         SELECT 1 FROM conversation_events AS finished
                         WHERE finished.conversation_ref=:owner AND finished.type='request.finished'
                           AND json_extract(finished.payload,'$.request_id')=+started.event_id))
-            """),
+            """, session),
             {"owner": conv.id},
         )
 
@@ -1070,19 +1067,19 @@ class ConversationStore:
         drafts = [json.loads(serialized) for serialized in serialized_drafts]
         del serialized_drafts
         async with self.db.get_db() as session:
-            await session.execute(text("BEGIN IMMEDIATE"))
+            await begin_write(session)
             event_ids = {draft["event_id"] for draft in drafts if draft.get("event_id")}
             # Bind one JSON array so large batches stay within SQLite's parameter limit.
-            ids = func.json_each(json.dumps(list(event_ids))).table_valued("value")
+            ids = json_items(json.dumps(list(event_ids)), session)
             metadata_columns = (
                 *conversation_revision_columns(),
-                text("""EXISTS (
+                conversation_text("""EXISTS (
                     SELECT 1 FROM conversation_events INDEXED BY ix_context_plugin_live
                     WHERE conversation_ref=conversations_v3.id
                       AND type='context.rebased'
                       AND json_extract(payload,'$.origin')='plugin'
                       AND payload IS NOT NULL
-                ) AS has_plugin_baseline"""),
+                ) AS has_plugin_baseline""", session),
             )
             if len(event_ids) == 1:
                 metadata_rows = (
@@ -1383,7 +1380,7 @@ class ConversationStore:
             expected_leaf: Previously selected tip.
         """
         async with self.db.get_db() as session:
-            await session.execute(text("BEGIN IMMEDIATE"))
+            await begin_write(session)
             conv, head_seq, leaf_event_id = (
                 await session.execute(
                     select(ConversationV3, *conversation_revision_columns()).where(
@@ -1444,7 +1441,7 @@ class ConversationStore:
             New user display record for the replacement turn.
         """
         async with self.db.get_db() as session:
-            await session.execute(text("BEGIN IMMEDIATE"))
+            await begin_write(session)
             conv, head_seq, leaf_event_id = (
                 await session.execute(
                     select(ConversationV3, *conversation_revision_columns()).where(
@@ -1564,7 +1561,7 @@ class ConversationStore:
             ValueError: The conversation selection is invalid.
         """
         async with self.db.get_db() as session:
-            await session.execute(text("BEGIN IMMEDIATE"))
+            await begin_write(session)
             query = (
                 select(ConversationV3.id).where(ConversationV3.conversation_id == cid)
                 if cid

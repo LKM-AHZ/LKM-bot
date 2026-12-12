@@ -3,6 +3,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sqlalchemy import delete, event, func, select, text, update
+
+from bot.core.db.dialect import SCHEMA_LOCK
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import col, desc
 
@@ -30,14 +32,17 @@ class KBSQLiteDatabase:
         if db_path is None:
             db_path = str(Path(get_bot_knowledge_base_path()) / "kb.db")
         self.db_path = db_path
-        self.DATABASE_URL = f"sqlite+aiosqlite:///{db_path}"
+        from bot.core import db_helper
+
+        self._shared = db_helper.engine.dialect.name == "postgresql"
+        self.DATABASE_URL = db_helper.DATABASE_URL if self._shared else f"sqlite+aiosqlite:///{db_path}"
         self.inited = False
 
         # 确保目录存在
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
         # 创建异步引擎
-        self.engine = create_async_engine(
+        self.engine = db_helper.engine if self._shared else create_async_engine(
             self.DATABASE_URL,
             echo=False,
             pool_pre_ping=True,
@@ -47,6 +52,8 @@ class KBSQLiteDatabase:
         @event.listens_for(self.engine.sync_engine, "connect")
         def configure_sqlite_connection(connection, _record):
             """Apply per-connection SQLite durability and bounded memory PRAGMAs."""
+            if self._shared:
+                return
             cursor = connection.cursor()
             try:
                 cursor.execute("PRAGMA synchronous=NORMAL")
@@ -78,12 +85,15 @@ class KBSQLiteDatabase:
     async def initialize(self) -> None:
         """初始化数据库,创建表并配置 SQLite 参数"""
         async with self.engine.begin() as conn:
+            if self._shared:
+                await conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SCHEMA_LOCK})
             # 创建所有知识库相关表
             await conn.run_sync(BaseKBModel.metadata.create_all)
 
             # 配置 SQLite 性能优化参数
-            await conn.execute(text("PRAGMA journal_mode=WAL"))
-            await conn.execute(text("PRAGMA optimize"))
+            if not self._shared:
+                await conn.execute(text("PRAGMA journal_mode=WAL"))
+                await conn.execute(text("PRAGMA optimize"))
             await conn.commit()
 
         self.inited = True
@@ -177,7 +187,8 @@ class KBSQLiteDatabase:
 
     async def close(self) -> None:
         """关闭数据库连接"""
-        await self.engine.dispose()
+        if not self._shared:
+            await self.engine.dispose()
         logger.info(f"知识库数据库已关闭: {self.db_path}")
 
     async def get_kb_by_id(self, kb_id: str) -> KnowledgeBase | None:

@@ -20,7 +20,7 @@ from bot.core.star.filter.permission import PermissionTypeFilter
 from bot.core.star.filter.ui_action import UIActionFilter
 from bot.core.star.star import star_map
 from bot.core.star.star_handler import EventType, star_handlers_registry
-from bot.core.utils.session_waiter import FILTERS, USER_SESSIONS
+from bot.core.utils.session_waiter import SessionWaiter
 from bot.lkm import authz
 
 from ..context import PipelineContext
@@ -333,12 +333,9 @@ class WakingCheckStage(Stage):
 
         # Admit follow-up input without invoking callbacks before access checks.
         if not is_wake and event.get_ui_interaction() is None:
-            for session_filter in tuple(FILTERS):
-                session = USER_SESSIONS.get(session_filter.filter(event))
-                if session and not session.session_controller.future.done():
-                    is_wake = True
-                    event.is_wake = True
-                    break
+            if await SessionWaiter.matching(event) is not None:
+                is_wake = True
+                event.is_wake = True
 
         if is_wake:
             self._umo_auto_name_recorder.schedule(event)

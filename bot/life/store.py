@@ -14,10 +14,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, desc, func, select
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import col
 
 from bot import logger
+from bot.core.db.dialect import json_value, upsert
 from bot.core.db import BaseDatabase
 from bot.core.db.po import PlatformMessageHistory
 from bot.life.common import ensure_tables, to_unix_seconds, umo_group_id
@@ -149,7 +149,7 @@ class LifeStore:
         ]
         async with self.db.get_db() as session:
             statement = (
-                sqlite_insert(PlatformMessageHistory)
+                upsert(PlatformMessageHistory, self.db.engine)
                 .values(values)
                 .on_conflict_do_nothing(
                     index_elements=["platform_id", "source_message_id"],
@@ -243,9 +243,7 @@ class LifeStore:
         """
         async with self.db.get_db() as session:
             archived = col(PlatformMessageHistory.source_message_id).is_not(None)
-            ts_expr = func.json_extract(
-                col(PlatformMessageHistory.content), "$.life.ts"
-            )
+            ts_expr = json_value(col(PlatformMessageHistory.content), "$.life.ts", session)
             total = (
                 await session.execute(
                     select(func.count())
@@ -420,7 +418,7 @@ class LifeStore:
         if self.retention_days <= 0:
             return 0
         cutoff = int(time.time()) - self.retention_days * 86400
-        ts_expr = func.json_extract(col(PlatformMessageHistory.content), "$.life.ts")
+        ts_expr = json_value(col(PlatformMessageHistory.content), "$.life.ts", self.db.engine)
         async with self.db.get_db() as session:
             result = await session.execute(
                 delete(PlatformMessageHistory).where(

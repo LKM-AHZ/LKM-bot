@@ -3,7 +3,9 @@ import traceback
 from asyncio import Queue
 from dataclasses import dataclass
 
-from bot.core import logger
+from bot.core import db_helper, logger
+from bot.core.distributed.adapter import AdapterLeadership
+from bot.core.distributed.runtime import enabled
 from bot.core.config.bot_config import BotConfig
 from bot.core.log import log_context
 from bot.core.star.star_handler import EventType, star_handlers_registry, star_map
@@ -72,7 +74,12 @@ class PlatformManager:
         meta = inst.meta()
         platform_id = meta.id or inst.config.get("id")
         with log_context(platform_id, meta.name):
-            await inst.run()
+            config = inst.config
+            if enabled() and config.get("type") in {"telegram", "lark", "discord"} and not (config.get("type") == "lark" and config.get("lark_connection_mode") == "webhook"):
+                leadership = AdapterLeadership(inst, self.settings, self.event_queue, db_helper.engine, getattr(self, "event_bus", None))
+                await leadership.run()
+            else:
+                await inst.run()
 
     async def _stop_platform_task(self, client_id: str) -> None:
         tasks = self._platform_tasks.pop(client_id, None)
@@ -85,6 +92,9 @@ class PlatformManager:
 
     async def _terminate_inst_and_tasks(self, inst: Platform) -> None:
         client_id = inst.client_self_id
+        if getattr(inst, "_ha_leadership", None) is not None:
+            await self._stop_platform_task(client_id)
+            return
         try:
             if getattr(inst, "terminate", None):
                 try:
@@ -103,6 +113,10 @@ class PlatformManager:
 
     async def initialize(self) -> None:
         """初始化所有平台适配器"""
+        if enabled():
+            unsupported = [item["type"] for item in self.platforms_config if item.get("enable") and item["type"] not in {"telegram", "discord", "lark"} and not item.get("unified_webhook_mode")]
+            if unsupported:
+                raise ValueError("HA leadership is not implemented for: " + ", ".join(sorted(set(unsupported))))
         for platform in self.platforms_config:
             try:
                 if ensure_platform_webhook_config(platform):
@@ -233,6 +247,8 @@ class PlatformManager:
                 f"Platform adapter not found: {platform_config['type']}({platform_config['id']}).",
             )
             return
+        if enabled() and platform_config["type"] not in {"telegram", "discord", "lark"} and not platform_config.get("unified_webhook_mode"):
+            raise ValueError("This adapter has not implemented HA leadership; use a supported adapter or a unified webhook")
         cls_type = platform_cls_map[platform_config["type"]]
         inst: Platform = cls_type(platform_config, self.settings, self.event_queue)
         self._inst_map[platform_config["id"]] = {
@@ -266,7 +282,7 @@ class PlatformManager:
         platform_type = meta.name if meta else None
         with log_context(platform_id, platform_type):
             # 设置平台状态为运行中
-            if platform:
+            if platform and not enabled():
                 platform.status = PlatformStatus.RUNNING
 
             try:

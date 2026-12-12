@@ -149,6 +149,12 @@ class Platform(abc.ABC):
 
     def commit_event(self, event: BotMessageEvent) -> None:
         """提交一个事件到事件队列。"""
+        leadership = getattr(self, "_ha_leadership", None)
+        if leadership is not None:
+            if leadership.lease is None or not leadership.lease.owned:
+                return
+            event.set_extra("_adapter_lease", leadership.lease)
+            event.set_extra("_adapter_account", leadership.name)
         self._event_queue.put_nowait(event)
 
     def create_event(self, message: BotMessage) -> BotMessageEvent:

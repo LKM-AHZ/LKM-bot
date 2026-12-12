@@ -24,6 +24,7 @@ async def _run_live_chat_ws(
         receive_json=websocket.receive_json,
         send_json=websocket.send_json,
         close=websocket.close,
+        resume_session_id=websocket.query_params.get("session_id"),
     )
 
 

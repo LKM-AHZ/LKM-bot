@@ -383,6 +383,21 @@ class LifeService:
         self._running = True
         self.started_at = int(time.time())
         self._worker = asyncio.create_task(self._consume_loop(), name="life_ingest")
+        from bot.core.distributed.runtime import enabled
+
+        if enabled():
+            self._spawn("leader", self._campaign_background())
+        else:
+            self._start_background_tasks()
+        set_life_service(self)
+        logger.info(
+            "[life] enabled; data_dir=%s scope_mode=%s memory=%s",
+            self.data_dir,
+            self.config.scope.mode,
+            self.memory.engine_name if self.memory else "off",
+        )
+
+    def _start_background_tasks(self):
         self._spawn("maintenance", self._maintenance_loop())
         if self.memory is not None and self.config.memory.digest.enabled:
             self._spawn("memory", self._memory_loop())
@@ -398,13 +413,35 @@ class LifeService:
             self._spawn("proactive", self._proactive_loop())
         if self.files is not None:
             self._spawn("files", self._files_loop())
-        set_life_service(self)
-        logger.info(
-            "[life] enabled; data_dir=%s scope_mode=%s memory=%s",
-            self.data_dir,
-            self.config.scope.mode,
-            self.memory.engine_name if self.memory else "off",
-        )
+
+    async def _campaign_background(self):
+        from bot.core.distributed.lease import Lease
+
+        while self._running:
+            lease = Lease("life:leader", engine=self.db.engine)
+            try:
+                if not await lease.acquire():
+                    await asyncio.sleep(2)
+                    continue
+                async def run():
+                    self._start_background_tasks()
+                    await asyncio.Event().wait()
+                async def stop():
+                    tasks = [task for name, task in self._tasks.items() if name != "leader"]
+                    for task in tasks:
+                        task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                    for name in tuple(self._tasks):
+                        if name != "leader":
+                            self._tasks.pop(name, None)
+                await lease.supervise(run, stop)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Life background leader stopped")
+                await asyncio.sleep(2)
+            finally:
+                await lease.release()
 
     async def stop(self) -> None:
         """Flush the queue and stop background tasks."""
