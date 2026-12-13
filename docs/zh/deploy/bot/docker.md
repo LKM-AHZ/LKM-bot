@@ -65,30 +65,11 @@ sudo docker logs -f bot
 > [!TIP]
 > 由于 Docker 隔离了网络环境，所以不能使用 `localhost` 访问管理面板。
 >
-> 首次登录请使用启动日志中打印的随机初始密码（用户名通常为 `bot`）。登录后请立即修改密码。
+> 面板没有独立登录：请从桌面客户端的社区后台入口打开，身份由社区后台 SSO 接管。
 >
 > 如果部署在云服务器上，需要在相应厂商控制台里放行对应端口。
 
 接下来，你需要部署任何一个消息平台，才能够实现在消息平台上使用 LKMBot。
-
-## 重置 Dashboard 密码
-
-如果忘记了 Dashboard 密码，可以通过容器内置的 LKMBot CLI 重置：
-
-```bash
-sudo docker exec -it bot bot password
-```
-
-其中第一个 `bot` 是容器名，如果你的容器名不同，请相应替换（可通过 `sudo docker ps` 查看容器名）。
-
-按提示输入新密码即可。如需同时修改用户名：
-
-```bash
-sudo docker exec -it bot bot password --username <新用户名>
-```
-
-> [!TIP]
-> 修改后需要重启容器才能生效：`sudo docker restart bot`。
 
 ## 在 Docker 中配置 HTTP 代理
 

@@ -118,8 +118,6 @@ LKMBot 默认配置如下：
     "no_proxy": ["localhost", "127.0.0.1", "::1"],
     "dashboard": {
         "enable": True,
-        "username": "bot",
-        "password": "<your_password_md5>",
         "jwt_secret": "",
         "host": "0.0.0.0",
         "port": 6185,
@@ -512,11 +510,7 @@ HTTP 代理。如 `http://localhost:7890`。Docker 部署时请填写 LKMBot 容
 
 LKMBot WebUI 配置。
 
-请不要随意修改 `password` 的值。它是随机初始密码经过 `md5` 编码后的值。首次启动时请在日志中获取初始密码，并在控制面板中修改。
-
 - `enable`: 是否启用 LKMBot WebUI。默认为 `true`。
-- `username`: LKMBot WebUI 的用户名。
-- `password`: LKMBot WebUI 的密码。首次启动会随机生成初始密码（已在日志中打印），这里保存的是该密码的 `md5` 值。请勿直接修改，除非您知道自己在做什么。
 - `jwt_secret`: JWT 的密钥。LKMBot 会在初始化时随机生成。请勿修改，除非您知道自己在做什么。
 - `host`: LKMBot WebUI 监听的地址。默认为 `0.0.0.0`。
 - `port`: LKMBot WebUI 监听的端口。默认为 `6185`。

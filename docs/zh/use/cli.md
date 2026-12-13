@@ -35,7 +35,6 @@ lkmbot run
 | `lkmbot init` | 初始化当前目录为 LKMBot 工作目录。 |
 | `lkmbot run` | 在前台启动 LKMBot。 |
 | `lkmbot conf` | 查看或修改常用配置项。 |
-| `lkmbot password` | 交互式修改 WebUI 登录密码。 |
 | `lkmbot plug` | 创建、安装、更新、删除或搜索插件。 |
 | `lkmbot help` | 查看 CLI 帮助。 |
 | `lkmbot --version` | 查看 LKMBot CLI 版本。 |
@@ -52,28 +51,12 @@ lkmbot run
 | --- | --- |
 | `-p, --port <PORT>` | 指定 WebUI 端口。 |
 | `-r, --reload` | 启用插件自动重载，适合插件开发调试。 |
-| `--reset-password` | 启动时重置 WebUI 初始密码，并在启动日志中打印新密码。 |
 
 示例：
 
 ```bash
 lkmbot run --port 6185
 lkmbot run --reload
-lkmbot run --reset-password
-```
-
-如果你忘记了 WebUI 登录密码，可以在 LKMBot 工作目录中执行：
-
-```bash
-lkmbot run --reset-password
-```
-
-LKMBot 会在启动时重新生成初始密码，并在启动日志中打印。登录后请立即在 WebUI 中修改密码。
-
-使用源码方式直接启动时，也可以执行：
-
-```bash
-python main.py --reset-password
 ```
 
 ## 配置
@@ -93,22 +76,7 @@ lkmbot conf set dashboard.port 6185
 | `timezone` | 时区，例如 `Asia/Shanghai`。 |
 | `log_level` | 日志等级：`DEBUG`、`INFO`、`WARNING`、`ERROR`、`CRITICAL`。 |
 | `dashboard.port` | WebUI 端口。 |
-| `dashboard.username` | WebUI 用户名。 |
-| `dashboard.password` | WebUI 密码。 |
 | `callback_api_base` | 回调 API 基础地址，需要以 `http://` 或 `https://` 开头。 |
-
-修改密码时会自动写入新版密码哈希：
-
-```bash
-lkmbot conf set dashboard.password "new-password"
-```
-
-也可以使用专门的交互式密码指令：
-
-```bash
-lkmbot password
-lkmbot password --username admin
-```
 
 ## 插件
 

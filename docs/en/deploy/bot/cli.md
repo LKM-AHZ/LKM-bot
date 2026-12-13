@@ -70,7 +70,7 @@ python main.py
 
 If everything goes well, you will see logs printed by LKMBot.
 
-If there are no errors, you will see LKMBot's startup logs (listen address and the generated initial dashboard password).
+If there are no errors, you will see LKMBot's startup logs (including listen addresses).
 
 > [!IMPORTANT]
 > **The admin panel source lives in the desktop client (`LKM-desktop/webf/bot-panel`).**
@@ -81,7 +81,7 @@ If there are no errors, you will see LKMBot's startup logs (listen address and t
 > [!TIP]
 > If you are deploying LKMBot on a server, you need to replace `localhost` with your server's IP address.
 >
-> New users must use the random password printed in the startup logs to log in for the first time. Use the username shown in the logs (usually `lkmbot`) and change it after first login.
+> The panel has no standalone login: open it from the community admin entry in the desktop client; identity is handled by community SSO.
 
 
 Next, you need to deploy any messaging platform to use LKMBot on that platform.

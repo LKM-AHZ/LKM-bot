@@ -25,7 +25,7 @@ profile mechanism, so 0 replicas means "not deployed by default"). To enable it:
 
 ```bash
 kubectl -n lkm scale deploy/lkmbot --replicas=1
-kubectl -n lkm logs -f deploy/lkmbot        # the initial dashboard password / login hint is in the startup log
+kubectl -n lkm logs -f deploy/lkmbot        # the panel signs in through community SSO only
 ```
 
 Things worth knowing (details in that repo's `DEPLOYMENT.md` "LKM Bot" section and `deploy/k8s/README.md`):

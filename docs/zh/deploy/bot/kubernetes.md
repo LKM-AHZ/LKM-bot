@@ -23,7 +23,7 @@ LKMBot 在其中是**可选组件**（compose 用 `--profile bot`，k8s 无 prof
 
 ```bash
 kubectl -n lkm scale deploy/lkmbot --replicas=1
-kubectl -n lkm logs -f deploy/lkmbot        # 首启日志里有面板初始密码或登录提示
+kubectl -n lkm logs -f deploy/lkmbot        # 面板只经社区后台 SSO 登录
 ```
 
 需要知道的几点（细节见该仓 `DEPLOYMENT.md`「LKM Bot」与 `deploy/k8s/README.md`）：
