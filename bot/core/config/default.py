@@ -248,17 +248,7 @@ DEFAULT_CONFIG = {
     "no_proxy": ["localhost", "127.0.0.1", "::1", "10.*", "192.168.*"],
     "dashboard": {
         "enable": True,
-        "username": "lkmbot",
-        "password": "",
-        "pbkdf2_password": "",
-        "password_storage_upgraded": False,
-        "password_change_required": False,
-        "onboarding_pending": False,
         "jwt_secret": "",
-        # 独立面板的登录凭据来源：local（面板密码，默认）| both（面板密码或社区管理员账号）|
-        # backend（仅社区管理员账号）。接入社区 SSO（设置了 LKM_BOT_SSO_PUBLIC_KEY(_FILE)）后
-        # 密码登录/初始化/桌面会话入口整体关闭，此配置不再生效。见 bot/lkm/account_auth.py。
-        "auth_mode": "local",
         "host": "0.0.0.0",
         "port": 6185,
         "disable_access_log": True,
@@ -267,11 +257,6 @@ DEFAULT_CONFIG = {
             "enable": True,
             "average_interval": 1.0,
             "max_burst": 3,
-        },
-        "totp": {
-            "enable": False,
-            "secret": "",
-            "recovery_code_hash": "",
         },
         "ssl": {
             "enable": False,
@@ -3385,10 +3370,6 @@ CONFIG_METADATA_2 = {
             },
             "dashboard.ssl.enable": {"type": "bool"},
             "dashboard.trust_proxy_headers": {"type": "bool"},
-            "dashboard.auth_mode": {
-                "type": "string",
-                "options": ["local", "both", "backend"],
-            },
             "dashboard.auth_rate_limit.enable": {"type": "bool"},
             "dashboard.auth_rate_limit.average_interval": {"type": "float"},
             "dashboard.auth_rate_limit.max_burst": {"type": "int"},
@@ -4945,16 +4926,10 @@ CONFIG_METADATA_3_SYSTEM = {
                         "type": "bool",
                         "hint": "关闭时忽略 X-Forwarded-For/X-Real-IP，仅使用连接地址。",
                     },
-                    "dashboard.auth_mode": {
-                        "description": "面板登录方式",
-                        "type": "string",
-                        "options": ["local", "both", "backend"],
-                        "hint": "local：使用面板自己的账号密码；both：面板账号密码或社区管理员账号均可登录；backend：仅接受社区管理员账号（社区账号服务不可用时会直接登录失败，不会回退到面板密码）。",
-                    },
                     "dashboard.auth_rate_limit.enable": {
-                        "description": "启用登录验证速率限制",
+                        "description": "启用敏感写操作速率限制",
                         "type": "bool",
-                        "hint": "关闭后将不对登录、TOTP 等身份验证接口进行速率限制。",
+                        "hint": "限制配置写面与系统配置变更的请求频率。",
                     },
                     "dashboard.auth_rate_limit.average_interval": {
                         "description": "验证端点速率限制平均间隔(秒)",
@@ -4967,12 +4942,6 @@ CONFIG_METADATA_3_SYSTEM = {
                         "type": "int",
                         "hint": "允许的瞬时最大突发请求数。例如设置为 3 表示在短时间内最多连续处理 3 个请求。",
                         "condition": {"dashboard.auth_rate_limit.enable": True},
-                    },
-                    "dashboard.totp.enable": {
-                        "description": "启用 WebUI TOTP 双因素认证",
-                        "type": "bool",
-                        "hint": "启用后，登录 WebUI 需要额外输入验证码。",
-                        "_special": "dashboard_totp_manager",
                     },
                     "dashboard.ssl.cert_file": {
                         "description": "SSL 证书文件路径",

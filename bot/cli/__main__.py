@@ -5,7 +5,7 @@ import sys
 import click
 
 from . import __version__
-from .commands import conf, init, password, plug, run
+from .commands import conf, init, plug, run
 
 logo_tmpl = r"""
  _      _  ___  __  __ ____        _
@@ -53,7 +53,6 @@ cli.add_command(run)
 cli.add_command(help)
 cli.add_command(plug)
 cli.add_command(conf)
-cli.add_command(password)
 
 if __name__ == "__main__":
     cli()

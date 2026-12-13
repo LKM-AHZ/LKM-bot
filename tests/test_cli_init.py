@@ -1,10 +1,7 @@
-import json
-
 import pytest
 from click.testing import CliRunner
 
 from bot.cli.commands import cmd_init
-from bot.core.utils.auth_password import verify_dashboard_password
 
 
 def test_init_yes_skips_install_confirmation(monkeypatch, tmp_path):
@@ -12,7 +9,6 @@ def test_init_yes_skips_install_confirmation(monkeypatch, tmp_path):
         pytest.fail("-y should skip the installation confirmation")
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv(cmd_init.DASHBOARD_INITIAL_PASSWORD_ENV, raising=False)
     monkeypatch.setattr(cmd_init.click, "confirm", fail_confirm)
 
     result = CliRunner().invoke(cmd_init.init, ["-y"])
@@ -23,43 +19,3 @@ def test_init_yes_skips_install_confirmation(monkeypatch, tmp_path):
     assert (tmp_path / "data" / "plugins").is_dir()
     assert (tmp_path / "data" / "temp").is_dir()
     assert not (tmp_path / "data" / "cmd_config.json").exists()
-
-
-@pytest.mark.asyncio
-async def test_init_without_initial_password_env_does_not_create_config(
-    monkeypatch,
-    tmp_path,
-):
-    monkeypatch.delenv(cmd_init.DASHBOARD_INITIAL_PASSWORD_ENV, raising=False)
-    (tmp_path / ".bot").touch()
-
-    await cmd_init.initialize_bot(tmp_path)
-
-    assert not (tmp_path / "data" / "cmd_config.json").exists()
-
-
-@pytest.mark.asyncio
-async def test_init_uses_initial_password_env_to_create_config(
-    monkeypatch,
-    tmp_path,
-):
-    initial_password = "BotInitialPassword123"
-    monkeypatch.setenv(cmd_init.DASHBOARD_INITIAL_PASSWORD_ENV, initial_password)
-    (tmp_path / ".bot").touch()
-
-    await cmd_init.initialize_bot(tmp_path)
-
-    config_path = tmp_path / "data" / "cmd_config.json"
-    config = json.loads(config_path.read_text(encoding="utf-8-sig"))
-    dashboard_config = config["dashboard"]
-
-    assert verify_dashboard_password(
-        dashboard_config["pbkdf2_password"],
-        initial_password,
-    )
-    assert verify_dashboard_password(
-        dashboard_config["password"],
-        initial_password,
-    )
-    assert dashboard_config["password_change_required"] is True
-    assert dashboard_config["password_storage_upgraded"] is True

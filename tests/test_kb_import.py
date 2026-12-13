@@ -10,15 +10,44 @@ from bot.core.db.sqlite import SQLiteDatabase
 from bot.core.exceptions import KnowledgeBaseUploadError
 from bot.core.knowledge_base.kb_helper import KBHelper
 from bot.core.knowledge_base.models import KBDocument
-from bot.core.utils.auth_password import (
-    hash_dashboard_password,
-    hash_md5_dashboard_password,
-)
 from bot.dashboard.asgi_runtime import FastAPIAppAdapter
 from bot.dashboard.server import BotDashboard
+from bot.dashboard.services import auth_service
 from bot.dashboard.services.knowledge_base_service import KnowledgeBaseService
+from bot.lkm import authz
 
-_TEST_DASHBOARD_PASSWORD = "BotTest123"
+_TEST_JWT_UID = "kb-import-test-admin"
+_TEST_PERMISSIONS = sorted(
+    {
+        "bot.dashboard." + scope.replace(":", ".")
+        for scope in (
+            "bot",
+            "provider",
+            "persona",
+            "im",
+            "config",
+            "chat",
+            "data",
+            "file",
+            "plugin",
+            "mcp",
+            "skill",
+            "kb",
+            "system",
+            "tool",
+            "chat:admin",
+        )
+    }
+    | {"platform.account.read", "platform.account.manage"}
+)
+
+
+@pytest.fixture(autouse=True)
+def _allow_dashboard_authz(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _resolve_user(_uid: str) -> dict:
+        return {"permissions": _TEST_PERMISSIONS}
+
+    monkeypatch.setattr(authz, "resolve_user", _resolve_user)
 
 
 @pytest_asyncio.fixture(scope="module")
@@ -46,25 +75,6 @@ async def core_lifecycle_td(tmp_path_factory, dashboard_test_config):
     )
     kb_helper.upload_document.return_value = mock_doc
 
-    generated_password = getattr(
-        core_lifecycle.bot_config,
-        "_generated_dashboard_password",
-        None,
-    )
-    dashboard_password = generated_password or _TEST_DASHBOARD_PASSWORD
-    if not generated_password:
-        core_lifecycle.bot_config["dashboard"]["pbkdf2_password"] = (
-            hash_dashboard_password(dashboard_password)
-        )
-        core_lifecycle.bot_config["dashboard"]["password"] = (
-            hash_md5_dashboard_password(dashboard_password)
-        )
-    object.__setattr__(
-        core_lifecycle,
-        "_dashboard_plain_password",
-        dashboard_password,
-    )
-
     try:
         with patch.object(core_lifecycle.kb_manager, "get_kb", return_value=kb_helper):
             yield core_lifecycle
@@ -80,32 +90,13 @@ def app(core_lifecycle_td: BotCoreLifecycle):
     return server.app
 
 
-def _resolve_dashboard_password(core_lifecycle_td: BotCoreLifecycle) -> str:
-    generated_password = getattr(core_lifecycle_td, "_dashboard_plain_password", None)
-    if generated_password:
-        return generated_password
-    password = core_lifecycle_td.bot_config["dashboard"]["pbkdf2_password"]
-    if isinstance(password, str) and password.startswith("pbkdf2_sha256$"):
-        return "bot"
-    return password
-
-
 @pytest_asyncio.fixture(scope="module")
 async def authenticated_header(
     app: FastAPIAppAdapter, core_lifecycle_td: BotCoreLifecycle
 ):
-    """Handles login and returns an authenticated header."""
-    test_client = app.test_client()
-    response = await test_client.post(
-        "/api/v1/auth/login",
-        json={
-            "username": core_lifecycle_td.bot_config["dashboard"]["username"],
-            "password": _resolve_dashboard_password(core_lifecycle_td),
-        },
-    )
-    data = await response.get_json()
-    assert data["status"] == "ok"
-    token = data["data"]["token"]
+    token = auth_service.AuthService(
+        core_lifecycle_td.db, core_lifecycle_td.bot_config
+    ).generate_jwt("lkmbot", auth_source="sso", user_id=_TEST_JWT_UID)
     return {"Authorization": f"Bearer {token}"}
 
 

@@ -21,14 +21,8 @@ def _token(payload_extra: dict | None = None) -> str:
     return jwt.encode(payload, "secret", algorithm="HS256")
 
 
-def _request(token: str, *, auth_mode: str = "local"):
-    service = SimpleNamespace(config={"dashboard": {"auth_mode": auth_mode}})
-    app = SimpleNamespace(
-        state=SimpleNamespace(
-            jwt_secret="secret",
-            services=SimpleNamespace(auth=service),
-        )
-    )
+def _request(token: str):
+    app = SimpleNamespace(state=SimpleNamespace(jwt_secret="secret"))
     return SimpleNamespace(
         headers={"Authorization": f"Bearer {token}"},
         cookies={},
@@ -77,28 +71,7 @@ async def test_missing_permission_is_forbidden(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_uid_less_token_allowed_only_in_local_dev(monkeypatch):
-    monkeypatch.setattr("bot.lkm.sso._load_sso_public_key", lambda: None)
-
-    context = await auth_api.require_scope(_request(_token()), "chat")
-
-    assert context.user_id is None
-
-
-@pytest.mark.asyncio
-async def test_uid_less_token_denied_in_both_mode(monkeypatch):
-    monkeypatch.setattr("bot.lkm.sso._load_sso_public_key", lambda: None)
-
-    with pytest.raises(ApiError) as exc:
-        await auth_api.require_scope(_request(_token(), auth_mode="both"), "chat")
-
-    assert exc.value.status_code == 403
-
-
-@pytest.mark.asyncio
-async def test_uid_less_token_denied_when_sso_is_configured(monkeypatch):
-    monkeypatch.setattr("bot.lkm.sso._load_sso_public_key", lambda: "pem")
-
+async def test_uid_less_token_is_forbidden():
     with pytest.raises(ApiError) as exc:
         await auth_api.require_scope(_request(_token()), "chat")
 

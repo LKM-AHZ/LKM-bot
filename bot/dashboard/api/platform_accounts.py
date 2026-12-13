@@ -11,7 +11,6 @@ from bot.dashboard.api.auth import (
     AuthContext,
     _extract_dashboard_jwt,
     _extract_raw_api_key,
-    _local_dev_mode,
 )
 from bot.dashboard.responses import ApiError, ok
 from bot.lkm import authz
@@ -41,8 +40,6 @@ async def require_platform_permission(request: Request, permission: str) -> Auth
         raise ApiError("Token 无效", status_code=401)
     uid = payload.get("uid")
     if not isinstance(uid, str) or not uid.strip():
-        if _local_dev_mode(request):
-            return AuthContext(username=username, scopes=["*"], via="jwt")
         raise ApiError("Insufficient permission", status_code=403)
     try:
         snapshot = await authz.resolve_user(uid)

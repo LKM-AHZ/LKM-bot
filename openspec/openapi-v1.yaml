@@ -103,24 +103,6 @@ tags:
   - name: Webhooks
 
 paths:
-  /api/v1/auth/login:
-    post:
-      tags: [Auth]
-      summary: Login to the dashboard API
-      operationId: login
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/LoginRequest"
-      responses:
-        "200":
-          $ref: "#/components/responses/Ok"
-        "401":
-          $ref: "#/components/responses/Error"
-
   /api/v1/auth/logout:
     post:
       tags: [Auth]
@@ -130,81 +112,6 @@ paths:
       # cookie），不是文档级的 ApiKeyAuth —— API Key 调不动这些接口
       security:
         - BearerAuth: []
-      responses:
-        "200":
-          $ref: "#/components/responses/Ok"
-
-  /api/v1/auth/setup-status:
-    get:
-      tags: [Auth]
-      summary: Get first-run setup status
-      operationId: getAuthSetupStatus
-      security: []
-      responses:
-        "200":
-          $ref: "#/components/responses/Ok"
-
-  /api/v1/auth/setup:
-    post:
-      tags: [Auth]
-      summary: Complete first-run dashboard account setup
-      description: Successful responses include data.onboarding_required, true only for a new installation without configured models or platforms. Missing or false means no automatic onboarding.
-      operationId: setupAuth
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetupAuthRequest"
-      responses:
-        "200":
-          $ref: "#/components/responses/Ok"
-
-  /api/v1/auth/totp/setup:
-    post:
-      tags: [Auth]
-      summary: Start or refresh TOTP setup
-      operationId: setupTotp
-      # 同 logout：面板会话接口，api key 不适用
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TotpSetupRequest"
-      responses:
-        "200":
-          $ref: "#/components/responses/Ok"
-
-  /api/v1/auth/totp/recovery:
-    post:
-      tags: [Auth]
-      summary: Generate or rotate TOTP recovery codes
-      operationId: recoverTotp
-      # 同 logout：面板会话接口，api key 不适用
-      security:
-        - BearerAuth: []
-      responses:
-        "200":
-          $ref: "#/components/responses/Ok"
-
-  /api/v1/auth/account:
-    patch:
-      tags: [Auth]
-      summary: Update dashboard account credentials
-      operationId: updateAuthAccount
-      # 同 logout：面板会话接口，api key 不适用
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateAccountRequest"
       responses:
         "200":
           $ref: "#/components/responses/Ok"
@@ -1264,7 +1171,7 @@ paths:
       # token 是登录得到的面板会话 JWT（自带过期时间）；因浏览器 WebSocket 无法自定义请求头，
       # 只能经 query 传递，而 query 会进访问日志/代理日志/Referer
       description: >-
-        `token` is the dashboard session JWT returned by `POST /api/v1/auth/login` (it carries its
+        `token` is the dashboard session JWT minted by community SSO or `GET /api/v1/auth/session` (it carries its
         own expiry). It is passed as a query parameter because browsers cannot set headers on a
         WebSocket handshake; note that query strings are captured by access logs, proxies and
         Referer headers.
@@ -1287,7 +1194,7 @@ paths:
       summary: Open the unified live/chat WebSocket
       # 同 live-chat/ws：会话 JWT 经 query 传递，原因是浏览器无法在握手时自定义请求头
       description: >-
-        `token` is the dashboard session JWT returned by `POST /api/v1/auth/login` (it carries its
+        `token` is the dashboard session JWT minted by community SSO or `GET /api/v1/auth/session` (it carries its
         own expiry). It is passed as a query parameter because browsers cannot set headers on a
         WebSocket handshake; note that query strings are captured by access logs, proxies and
         Referer headers.
@@ -5917,56 +5824,6 @@ components:
         - embedding
         - rerank
         - decision
-
-    LoginRequest:
-      type: object
-      required: [username, password]
-      properties:
-        username:
-          type: string
-        password:
-          type: string
-        code:
-          type: string
-          description: TOTP code or recovery code when two-factor authentication is required.
-        trust_device_flag:
-          type: boolean
-      additionalProperties: false
-
-    SetupAuthRequest:
-      type: object
-      required: [username, password, confirm_password]
-      properties:
-        username:
-          type: string
-        password:
-          type: string
-        confirm_password:
-          type: string
-      additionalProperties: false
-
-    UpdateAccountRequest:
-      type: object
-      required: [password]
-      properties:
-        password:
-          type: string
-        new_password:
-          type: string
-        confirm_password:
-          type: string
-        new_username:
-          type: string
-      additionalProperties: false
-
-    TotpSetupRequest:
-      type: object
-      properties:
-        code:
-          type: string
-        secret:
-          type: string
-      additionalProperties: false
 
     CreateApiKeyRequest:
       type: object

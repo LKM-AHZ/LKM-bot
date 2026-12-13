@@ -151,18 +151,17 @@ def test_with_base_and_cookie_path(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_sso_without_public_key_falls_back_to_login(
+async def test_sso_without_public_key_is_unavailable(
     client: httpx.AsyncClient, rsa_keys: tuple[str, str]
 ) -> None:
-    """未配公钥 → 一律 302 到登录页（SSO 关闭的 fail-safe，绝不越权放行）。"""
+    """未配公钥 → 503，面板不可登录（fail-closed，绝不越权放行）。"""
     private_pem, _ = rsa_keys
     resp = await client.get(
         "/api/v1/auth/sso",
         params={"ticket": _ticket(private_pem)},
         follow_redirects=False,
     )
-    assert resp.status_code == 302
-    assert resp.headers["location"] == "/#/auth/login"
+    assert resp.status_code == 503
     assert DASHBOARD_JWT_COOKIE_NAME not in resp.cookies
 
 
@@ -172,15 +171,14 @@ async def test_sso_rejects_missing_and_invalid_ticket(
     rsa_keys: tuple[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """缺 ticket / 伪造字符串 → 302 登录页。"""
+    """缺 ticket / 伪造字符串 → 503。"""
     _, public_pem = rsa_keys
     monkeypatch.setenv(auth_sso.SSO_PUBLIC_KEY_ENV, public_pem)
     for params in ({}, {"ticket": "not-a-jwt"}):
         resp = await client.get(
             "/api/v1/auth/sso", params=params, follow_redirects=False
         )
-        assert resp.status_code == 302
-        assert resp.headers["location"] == "/#/auth/login"
+        assert resp.status_code == 503
 
 
 @pytest.mark.asyncio
@@ -202,8 +200,7 @@ async def test_sso_rejects_wrong_audience_type_and_level(
             params={"ticket": _ticket(private_pem, **overrides)},
             follow_redirects=False,
         )
-        assert resp.status_code == 302, overrides
-        assert resp.headers["location"] == "/#/auth/login", overrides
+        assert resp.status_code == 503, overrides
 
 
 @pytest.mark.asyncio
@@ -215,7 +212,7 @@ async def test_sso_rejects_wrong_or_missing_issuer(
     """``iss`` 校验（本次补齐）：签发方不符或缺失都拒——同 aud 的其它签发方不能再冒充。
 
     此前只验 aud/type/account_level，iss 由签发侧写入却从不校验，等于放行任何持同一
-    audience 的签发方。行为必须仍是 302 回登录页（fail-safe），**不是** 5xx。
+    audience 的签发方。行为必须是 503（fail-closed），不存在可回落的登录页。
     """
     private_pem, public_pem = rsa_keys
     monkeypatch.setenv(auth_sso.SSO_PUBLIC_KEY_ENV, public_pem)
@@ -225,8 +222,7 @@ async def test_sso_rejects_wrong_or_missing_issuer(
             params={"ticket": _ticket(private_pem, **overrides)},
             follow_redirects=False,
         )
-        assert resp.status_code == 302, overrides
-        assert resp.headers["location"] == "/#/auth/login", overrides
+        assert resp.status_code == 503, overrides
 
 
 def test_protocol_defaults_match_signing_side() -> None:
@@ -273,8 +269,7 @@ async def test_protocol_values_follow_env_override(
             params={"ticket": _ticket(private_pem)},  # 默认的 lkm:bot / lkm-auth
             follow_redirects=False,
         )
-        assert stale.status_code == 302
-        assert stale.headers["location"] == "/#/auth/login"
+        assert stale.status_code == 503
     finally:
         for name in (
             "LKM_BOT_SSO_AUDIENCE",
@@ -313,8 +308,7 @@ async def test_sso_rejects_hs256_forgery(
     resp = await client.get(
         "/api/v1/auth/sso", params={"ticket": forged}, follow_redirects=False
     )
-    assert resp.status_code == 302
-    assert resp.headers["location"] == "/#/auth/login"
+    assert resp.status_code == 503
 
 
 @pytest.mark.asyncio
@@ -334,8 +328,7 @@ async def test_sso_rejects_expired_ticket(
     resp = await client.get(
         "/api/v1/auth/sso", params={"ticket": ticket}, follow_redirects=False
     )
-    assert resp.status_code == 302
-    assert resp.headers["location"] == "/#/auth/login"
+    assert resp.status_code == 503
 
 
 @pytest.mark.asyncio
@@ -369,8 +362,7 @@ async def test_sso_establishes_session_and_is_single_use(
     replay = await client.get(
         "/api/v1/auth/sso", params={"ticket": ticket}, follow_redirects=False
     )
-    assert replay.status_code == 302
-    assert replay.headers["location"] == "/bot/#/auth/login"
+    assert replay.status_code == 503
 
 
 @pytest.mark.asyncio
@@ -382,7 +374,7 @@ async def test_sso_token_endpoint_returns_json_without_cookie(
     """内嵌面板换票：同一张票以 JSON 返回 JWT，不写 cookie；重放同样被拒。"""
     private_pem, public_pem = rsa_keys
     monkeypatch.setenv(auth_sso.SSO_PUBLIC_KEY_ENV, public_pem)
-    ticket = _ticket(private_pem)
+    ticket = _ticket(private_pem, username=ADMIN_USERNAME)
 
     resp = await client.get("/api/v1/auth/sso/token", params={"ticket": ticket})
     assert resp.status_code == 200
@@ -460,13 +452,13 @@ async def test_sso_public_key_from_file(
 
 
 @pytest.mark.asyncio
-async def test_sso_missing_key_file_falls_back(
+async def test_sso_missing_key_file_is_unavailable(
     client: httpx.AsyncClient,
     rsa_keys: tuple[str, str],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,
 ) -> None:
-    """公钥文件读不到 → 告警并回落登录页（不让面板起不来）。"""
+    """公钥文件读不到 → 告警并 503；bot 本身照常启动。"""
     private_pem, _ = rsa_keys
     monkeypatch.setenv(auth_sso.SSO_PUBLIC_KEY_FILE_ENV, str(tmp_path / "missing.pem"))
     resp = await client.get(
@@ -474,8 +466,7 @@ async def test_sso_missing_key_file_falls_back(
         params={"ticket": _ticket(private_pem)},
         follow_redirects=False,
     )
-    assert resp.status_code == 302
-    assert resp.headers["location"] == "/#/auth/login"
+    assert resp.status_code == 503
 
 
 # ─────────────────────── 会话水合端点 ───────────────────────

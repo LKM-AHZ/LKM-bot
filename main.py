@@ -9,31 +9,6 @@ from pathlib import Path
 if sys.version_info < (3, 12):  # noqa: UP036
     raise SystemExit("Please run this project with Python 3.12 or later.")
 
-DASHBOARD_RESET_PASSWORD_ENV = "BOT_RESET_DASHBOARD_PASSWORD"
-
-
-def _apply_startup_env_flags(argv: list[str]) -> None:
-    """Apply startup flags that must take effect before core imports.
-
-    Args:
-        argv: Command-line arguments excluding the executable name.
-    """
-
-    if "-h" in argv or "--help" in argv:
-        return
-
-    startup_parser = argparse.ArgumentParser(add_help=False)
-    startup_parser.add_argument("--reset-password", action="store_true")
-    startup_args, _ = startup_parser.parse_known_args(argv)
-    if startup_args.reset_password:
-        os.environ[DASHBOARD_RESET_PASSWORD_ENV] = "1"
-
-
-# Importing runtime_bootstrap pulls in bot.core, whose BotConfig
-# constructor consumes BOT_RESET_DASHBOARD_PASSWORD. Flags must be applied
-# first so bot.core never observes a stale environment.
-_apply_startup_env_flags(sys.argv[1:])
-
 import runtime_bootstrap  # noqa: E402
 
 runtime_bootstrap.initialize_runtime_bootstrap()
@@ -135,14 +110,6 @@ if __name__ == "__main__":
         type=str,
         help="Specify the directory path for WebUI static files",
         default=None,
-    )
-    parser.add_argument(
-        "--reset-password",
-        action="store_true",
-        help=(
-            "Reset the dashboard initial password on startup and print it in "
-            "startup logs"
-        ),
     )
     args = parser.parse_args()
 

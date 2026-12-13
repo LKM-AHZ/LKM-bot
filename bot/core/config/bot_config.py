@@ -11,19 +11,11 @@ from pathlib import Path
 
 from filelock import FileLock
 
-from bot.core.utils.auth_password import (
-    generate_dashboard_password,
-    hash_dashboard_password,
-    hash_md5_dashboard_password,
-    validate_dashboard_password,
-)
 from bot.core.utils.bot_path import get_bot_data_path
 
 from .default import DEFAULT_CONFIG, DEFAULT_VALUE_MAP
 
 BOT_CONFIG_PATH = os.path.join(get_bot_data_path(), "cmd_config.json")
-DASHBOARD_INITIAL_PASSWORD_ENV = "BOT_DASHBOARD_INITIAL_PASSWORD"
-DASHBOARD_RESET_PASSWORD_ENV = "BOT_RESET_DASHBOARD_PASSWORD"
 logger = logging.getLogger("bot")
 
 
@@ -76,8 +68,6 @@ class BotConfig(dict):
         if not self.check_exist():
             """不存在时载入默认配置"""
             self.update(copy.deepcopy(default_config))
-            if default_config is DEFAULT_CONFIG:
-                self["dashboard"]["onboarding_pending"] = True
             self.save_config(indent=4)
             object.__setattr__(self, "first_deploy", True)  # 标记第一次部署
 
@@ -87,31 +77,8 @@ class BotConfig(dict):
             if conf_str.startswith("\ufeff"):
                 conf_str = conf_str[1:]
             conf = json.loads(conf_str)
-        dashboard_conf = conf.get("dashboard")
-        stored_dashboard_password_change_required = bool(
-            isinstance(dashboard_conf, dict)
-            and dashboard_conf.get("password_change_required", False)
-        )
-        if stored_dashboard_password_change_required:
-            object.__setattr__(
-                self,
-                "_dashboard_password_change_required_from_config",
-                True,
-            )
         # 检查配置完整性，并插入
         has_new = self.check_config_integrity(default_config, conf, schema=schema)
-        reset_dashboard_password = self._consume_reset_dashboard_password_flag()
-        if reset_dashboard_password and "dashboard" in conf:
-            self._reset_generated_dashboard_password(conf)
-            has_new = True
-        elif (
-            "dashboard" in conf
-            and isinstance(conf["dashboard"], dict)
-            and not conf["dashboard"].get("pbkdf2_password")
-            and not conf["dashboard"].get("password")
-        ):
-            self._reset_generated_dashboard_password(conf)
-            has_new = True
         self.update(conf)
         if has_new:
             self.save_config()
@@ -121,38 +88,6 @@ class BotConfig(dict):
         jwt_secret = os.environ.get("LKM_BOT_DASHBOARD_JWT_SECRET", "")
         if jwt_secret and "dashboard" in self:
             self["dashboard"]["jwt_secret"] = jwt_secret
-
-    def _reset_generated_dashboard_password(self, conf: dict) -> None:
-        generated_password = self._resolve_initial_dashboard_password()
-        conf["dashboard"]["pbkdf2_password"] = hash_dashboard_password(
-            generated_password
-        )
-        conf["dashboard"]["password"] = hash_md5_dashboard_password(generated_password)
-        conf["dashboard"]["password_storage_upgraded"] = True
-        conf["dashboard"]["password_change_required"] = True
-        object.__setattr__(
-            self,
-            "_generated_dashboard_password",
-            generated_password,
-        )
-        object.__setattr__(
-            self,
-            "_generated_dashboard_password_change_required",
-            True,
-        )
-
-    @staticmethod
-    def _consume_reset_dashboard_password_flag() -> bool:
-        raw_value = os.environ.pop(DASHBOARD_RESET_PASSWORD_ENV, "")
-        return raw_value.strip().lower() in {"1", "true", "yes", "on"}
-
-    @staticmethod
-    def _resolve_initial_dashboard_password() -> str:
-        env_password = os.environ.get(DASHBOARD_INITIAL_PASSWORD_ENV)
-        if env_password is None:
-            return generate_dashboard_password()
-        validate_dashboard_password(env_password)
-        return env_password
 
     def _config_schema_to_default_config(self, schema: dict) -> dict:
         """将 Schema 转换成 Config"""

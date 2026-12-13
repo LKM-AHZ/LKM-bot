@@ -20,14 +20,8 @@ def _token(payload_extra: dict | None = None) -> str:
     return jwt.encode(payload, "secret", algorithm="HS256")
 
 
-def _request(headers: dict | None = None, *, auth_mode: str = "local"):
-    service = SimpleNamespace(config={"dashboard": {"auth_mode": auth_mode}})
-    app = SimpleNamespace(
-        state=SimpleNamespace(
-            jwt_secret="secret",
-            services=SimpleNamespace(auth=service),
-        )
-    )
+def _request(headers: dict | None = None):
+    app = SimpleNamespace(state=SimpleNamespace(jwt_secret="secret"))
     return SimpleNamespace(
         headers=headers or {"Authorization": f"Bearer {_token({'uid': 'uid-1'})}"},
         cookies={},
@@ -80,11 +74,10 @@ async def test_dependency_rejects_api_keys():
 
 @pytest.mark.asyncio
 async def test_dependency_rejects_uid_less_token(monkeypatch):
-    monkeypatch.setattr("bot.lkm.sso._load_sso_public_key", lambda: None)
     token = _token()
     with pytest.raises(ApiError) as exc:
         await api.require_platform_permission(
-            _request({"Authorization": f"Bearer {token}"}, auth_mode="both"),
+            _request({"Authorization": f"Bearer {token}"}),
             "platform.account.read",
         )
 

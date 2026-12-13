@@ -8,12 +8,6 @@ from fastapi.responses import JSONResponse, Response
 
 from bot.core.workspace import API_KEY_USERNAME_PREFIX
 from bot.dashboard.responses import ApiError
-from bot.dashboard.schemas import (
-    AccountUpdateRequest,
-    AuthSetupRequest,
-    LoginRequest,
-    TotpSetupRequest,
-)
 from bot.dashboard.services.api_key_service import ApiKeyService
 from bot.dashboard.services.auth_service import (
     ALL_OPEN_API_SCOPES,
@@ -21,16 +15,10 @@ from bot.dashboard.services.auth_service import (
     DASHBOARD_JWT_COOKIE_NAME,
     DEFAULT_OPEN_API_SCOPES,
     OPEN_API_SCOPE_INCLUDES,
-    TOTP_TRUSTED_DEVICE_COOKIE_NAME,
-    TOTP_TRUSTED_DEVICE_MAX_AGE,
     AuthService,
-    AuthServiceResult,
 )
-from bot.lkm import authz, sso
-from bot.lkm.account_auth import auth_mode
+from bot.lkm import authz
 from bot.lkm.base_path import dashboard_cookie_path
-
-DESKTOP_SESSION_HEADER = "X-LKMBot-Desktop-Session"
 
 router = APIRouter(tags=["Auth"])
 
@@ -203,8 +191,6 @@ async def require_scope(request: Request, scope: str) -> AuthContext:
         raise ApiError("Invalid token", status_code=401)
     uid = payload.get("uid")
     if not isinstance(uid, str) or not uid.strip():
-        if _local_dev_mode(request):
-            return AuthContext(username=username, scopes=["*"], via="jwt")
         raise ApiError("Insufficient permission", status_code=403)
     try:
         snapshot = await authz.resolve_user(uid)
@@ -221,12 +207,6 @@ def scope_to_permission(scope: str) -> str:
     return f"bot.dashboard.{scope.replace(':', '.')}"
 
 
-def _local_dev_mode(request: Request) -> bool:
-    """Allow uid-less sessions only for the standalone local panel."""
-    service = request.app.state.services.auth
-    return auth_mode(service.config) == "local" and sso._load_sso_public_key() is None
-
-
 async def _current_permissions(request: Request) -> list[str]:
     token = _extract_dashboard_jwt(request)
     if not token:
@@ -239,8 +219,6 @@ async def _current_permissions(request: Request) -> list[str]:
         raise ApiError("Token 无效", status_code=401) from exc
     uid = payload.get("uid")
     if not isinstance(uid, str) or not uid.strip():
-        if _local_dev_mode(request):
-            return ["*"]
         raise ApiError("Insufficient permission", status_code=403)
     try:
         snapshot = await authz.resolve_user(uid)
@@ -257,24 +235,6 @@ async def dashboard_permissions(request: Request) -> dict[str, list[str]]:
 
 async def get_auth_service(request: Request) -> AuthService:
     return request.app.state.services.auth
-
-
-def _payload(payload) -> dict:
-    if payload is None:
-        return {}
-    return payload.model_dump(exclude_none=True)
-
-
-def _auth_result_payload(result: AuthServiceResult) -> dict:
-    data = result.data if result.data is not None else {}
-    payload = {
-        "status": result.status,
-        "message": result.message,
-        "data": data,
-    }
-    if result.status == "error" and result.data is None:
-        payload["data"] = None
-    return payload
 
 
 def _use_secure_dashboard_jwt_cookie(request: Request) -> bool:
@@ -317,168 +277,6 @@ def _clear_dashboard_jwt_cookie(request: Request, response: Response) -> None:
     )
 
 
-def _set_trusted_device_cookie(
-    request: Request,
-    response: Response,
-    token: str,
-) -> None:
-    secure = _use_secure_dashboard_jwt_cookie(request)
-    # Scope the trusted-device cookie to the login route: the browser must send
-    # it back on the next login (so trust actually skips TOTP), but it must not
-    # travel to unrelated /api endpoints. LKM only serves the v1 login route.
-    response.set_cookie(
-        TOTP_TRUSTED_DEVICE_COOKIE_NAME,
-        token,
-        max_age=TOTP_TRUSTED_DEVICE_MAX_AGE,
-        httponly=True,
-        samesite="strict",
-        secure=secure,
-        path=dashboard_cookie_path("/api/v1/auth/login"),
-    )
-    # Expire the old prefix-scoped cookie so it cannot shadow the login-scoped
-    # one (a stale /api/v1/auth cookie would otherwise be sent alongside it).
-    response.delete_cookie(
-        TOTP_TRUSTED_DEVICE_COOKIE_NAME,
-        httponly=True,
-        samesite="strict",
-        secure=secure,
-        path=dashboard_cookie_path("/api/v1/auth"),
-    )
-
-
-def _auth_service_response(
-    request: Request,
-    result: AuthServiceResult,
-) -> JSONResponse:
-    response = JSONResponse(
-        _auth_result_payload(result),
-        status_code=result.status_code,
-    )
-    if result.jwt_token:
-        _set_dashboard_jwt_cookie(request, response, result.jwt_token)
-    if result.trusted_device_token:
-        _set_trusted_device_cookie(request, response, result.trusted_device_token)
-    return response
-
-
-def _has_auth_credentials(request: Request) -> bool:
-    auth_header = request.headers.get("Authorization", "").strip()
-    scheme, _, credentials = auth_header.partition(" ")
-    return bool(
-        (scheme.lower() in {"bearer", "apikey"} and credentials.strip())
-        or request.query_params.get("api_key")
-        or request.query_params.get("key")
-        or request.headers.get("X-API-Key")
-    )
-
-
-async def require_system_scope(request: Request) -> AuthContext:
-    return await require_scope(request, "system")
-
-
-async def optional_system_auth(request: Request) -> AuthContext | None:
-    if not _has_auth_credentials(request):
-        return None
-    return await require_system_scope(request)
-
-
-async def _login(
-    request: Request,
-    payload: LoginRequest,
-    service: AuthService,
-):
-    result = await service.login(
-        _payload(payload),
-        trusted_device_cookie_token=request.cookies.get(
-            TOTP_TRUSTED_DEVICE_COOKIE_NAME,
-            "",
-        ).strip(),
-        # Forwarded to AUTH for its login-failure audit when community delegation is enabled.
-        ip_address=request.client.host if request.client else "",
-    )
-    return _auth_service_response(
-        request,
-        result,
-    )
-
-
-async def _setup_status(service: AuthService):
-    return _auth_service_response_from_result(await service.setup_status())
-
-
-def _auth_service_response_from_result(result: AuthServiceResult) -> JSONResponse:
-    return JSONResponse(
-        _auth_result_payload(result),
-        status_code=result.status_code,
-    )
-
-
-async def _setup(
-    request: Request,
-    payload: AuthSetupRequest,
-    service: AuthService,
-    auth: AuthContext | None,
-):
-    if auth is None:
-        result = await service.setup(_payload(payload))
-    else:
-        result = await service.setup_authenticated(_payload(payload), auth.username)
-    return _auth_service_response(
-        request,
-        result,
-    )
-
-
-async def _totp_setup(
-    request: Request,
-    payload: TotpSetupRequest | None,
-    service: AuthService,
-):
-    return _auth_service_response(
-        request,
-        await service.totp_setup(_payload(payload)),
-    )
-
-
-async def _totp_recovery(
-    request: Request,
-    service: AuthService,
-):
-    return _auth_service_response(request, await service.totp_recovery())
-
-
-async def _update_account(
-    request: Request,
-    payload: AccountUpdateRequest,
-    service: AuthService,
-):
-    return _auth_service_response(
-        request,
-        await service.edit_account(_payload(payload)),
-    )
-
-
-@router.post("/auth/login")
-async def login(
-    request: Request,
-    payload: LoginRequest,
-    service: AuthService = Depends(get_auth_service),
-):
-    return await _login(request, payload, service)
-
-
-@router.post("/auth/desktop-session", include_in_schema=False)
-async def desktop_session(
-    request: Request,
-    service: AuthService = Depends(get_auth_service),
-):
-    result = await service.desktop_session(
-        request.headers.get(DESKTOP_SESSION_HEADER),
-        request.client.host if request.client else None,
-    )
-    return _auth_service_response(request, result)
-
-
 @router.get("/auth/session")
 async def session(
     request: Request,
@@ -490,8 +288,7 @@ async def session(
     必须持有 token；SSO 免登只写 httpOnly cookie（见 ``auth_sso``），本端点补上
     「cookie → token」这一步，让内嵌面板在无 localStorage 的全新 iframe 里也能直接进面板。
 
-    不校验密码、不延长信任：无有效会话由 ``require_dashboard_user`` 抛 401。
-    返回体与 ``/auth/login`` 同形，密码升级类提示一律 false（SSO/水合不涉及面板密码强度）。
+    不延长信任：无有效会话由 ``require_dashboard_user`` 抛 401。
     """
     service = await get_auth_service(request)
     user_id = None
@@ -531,49 +328,3 @@ async def logout(request: Request):
     )
     _clear_dashboard_jwt_cookie(request, response)
     return response
-
-
-@router.get("/auth/setup-status")
-async def setup_status(
-    service: AuthService = Depends(get_auth_service),
-):
-    return _auth_service_response_from_result(await service.setup_status())
-
-
-@router.post("/auth/setup")
-async def setup(
-    request: Request,
-    payload: AuthSetupRequest,
-    auth: AuthContext | None = Depends(optional_system_auth),
-    service: AuthService = Depends(get_auth_service),
-):
-    return await _setup(request, payload, service, auth)
-
-
-@router.post("/auth/totp/setup")
-async def totp_setup(
-    request: Request,
-    payload: TotpSetupRequest | None = None,
-    _auth: AuthContext = Depends(require_system_scope),
-    service: AuthService = Depends(get_auth_service),
-):
-    return await _totp_setup(request, payload, service)
-
-
-@router.post("/auth/totp/recovery")
-async def totp_recovery(
-    request: Request,
-    _auth: AuthContext = Depends(require_system_scope),
-    service: AuthService = Depends(get_auth_service),
-):
-    return await _totp_recovery(request, service)
-
-
-@router.patch("/auth/account")
-async def update_account(
-    request: Request,
-    payload: AccountUpdateRequest,
-    _auth: AuthContext = Depends(require_system_scope),
-    service: AuthService = Depends(get_auth_service),
-):
-    return await _update_account(request, payload, service)

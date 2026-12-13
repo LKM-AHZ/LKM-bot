@@ -15,11 +15,6 @@ from bot.core.config.default import (
     get_local_permission_defaults,
 )
 
-PROTECTED_2FA_CONFIG_PATHS = (
-    ("dashboard", "totp", "enable"),
-    ("dashboard", "totp", "secret"),
-    ("dashboard", "totp", "recovery_code_hash"),
-)
 MAX_FILE_BYTES = 500 * 1024 * 1024
 
 
@@ -430,13 +425,6 @@ def _set_nested_value(data: dict, path: tuple[str, ...], value: Any) -> None:
             current[key] = next_value
         current = next_value
     current[path[-1]] = value
-
-
-def _protected_2fa_config_changed(old_config: dict, new_config: dict) -> bool:
-    return any(
-        _get_nested_value(old_config, path) != _get_nested_value(new_config, path)
-        for path in PROTECTED_2FA_CONFIG_PATHS
-    )
 
 
 async def _validate_neo_connectivity(post_config: dict) -> str | None:

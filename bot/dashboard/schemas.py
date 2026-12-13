@@ -52,31 +52,6 @@ class ApiKeyIdRequest(BaseModel):
     key_id: str
 
 
-class LoginRequest(OpenModel):
-    username: str | None = None
-    password: str | None = None
-    code: str | None = None
-    trust_device_flag: bool | None = None
-
-
-class AuthSetupRequest(OpenModel):
-    username: str | None = None
-    password: str | None = None
-    confirm_password: str | None = None
-
-
-class TotpSetupRequest(OpenModel):
-    secret: str | None = None
-    code: str | None = None
-
-
-class AccountUpdateRequest(OpenModel):
-    password: str | None = None
-    new_password: str | None = None
-    confirm_password: str | None = None
-    new_username: str | None = None
-
-
 class BackupUploadInitRequest(OpenModel):
     filename: str | None = None
     total_size: int | None = None

@@ -18,13 +18,6 @@ from bot.core.config.default import (
 from bot.core.config.i18n_utils import ConfigMetadataI18n
 from bot.core.core_lifecycle import BotCoreLifecycle
 from bot.core.db import BaseDatabase
-from bot.core.utils.totp import (
-    is_totp_enabled,
-    revoke_user_trusted_devices,
-    set_pending_totp_secret,
-    verify_configured_2fa_code,
-)
-from bot.dashboard.responses import ApiError
 from bot.dashboard.services import config_service
 
 
@@ -158,21 +151,17 @@ class ConfigProfileService:
         self,
         config_id: str,
         config: dict,
-        *,
-        two_factor_code: str | None = None,
     ) -> str | None:
         """Update a config profile.
 
         Args:
             config_id: Identifier of the profile to update.
             config: Complete replacement config content.
-            two_factor_code: Optional TOTP code for protected dashboard changes.
 
         Returns:
             Success message, optionally including a connectivity warning.
 
         Raises:
-            ApiError: If protected changes lack a valid TOTP code.
             ValueError: If the profile does not exist or validation fails.
         """
         if config_id not in self.acm.confs:
@@ -183,40 +172,12 @@ class ConfigProfileService:
             for key in ("provider_sources", "provider", "platform"):
                 config[key] = default_conf.get(key, [])
 
-        current_config = self.acm.confs[config_id]
-        protected_2fa_changed = config_service._protected_2fa_config_changed(
-            current_config, config
-        )
-        if (
-            is_totp_enabled(current_config)
-            and protected_2fa_changed
-            and not await self._verify_config_2fa(current_config, two_factor_code)
-        ):
-            raise ApiError(
-                "需要 TOTP 验证",
-                status_code=401,
-                data={"totp_required": True},
-            )
-
-        if not config_service._get_nested_value(
-            config, ("dashboard", "totp", "enable")
-        ):
-            config_service._set_nested_value(
-                config, ("dashboard", "totp", "secret"), ""
-            )
-            config_service._set_nested_value(
-                config, ("dashboard", "totp", "recovery_code_hash"), ""
-            )
-
-        set_pending_totp_secret(None)
         config_service.save_config(
             config, self.acm.confs[config_id], is_core=True, runtime=self.runtime
         )
         booter = computer_client.local_booter
         if booter is not None and isinstance(booter.shell, LocalShellComponent):
             await booter.shell.shutdown_sessions(invalid_only=True)
-        if protected_2fa_changed and self.db is not None:
-            await revoke_user_trusted_devices(self.db)
         await self.core_lifecycle.reload_pipeline_scheduler(config_id)
         warning = await config_service._validate_neo_connectivity(config)
         if warning:
@@ -226,8 +187,6 @@ class ConfigProfileService:
     async def update_profile_from_dashboard_payload(
         self,
         payload: object,
-        *,
-        two_factor_code: str | None = None,
     ) -> str | None:
         data = payload if isinstance(payload, dict) else {}
         if not isinstance(payload, dict):
@@ -236,28 +195,7 @@ class ConfigProfileService:
         conf_id = data.get("conf_id")
         if not isinstance(config, dict):
             raise ValueError("Invalid config payload")
-        return await self.update_profile(
-            str(conf_id),
-            config,
-            two_factor_code=two_factor_code,
-        )
-
-    @staticmethod
-    async def _verify_config_2fa(
-        current_config: dict,
-        two_factor_code: str | None,
-    ) -> bool:
-        code = (two_factor_code or "").strip()
-        if not code:
-            return False
-        return bool(
-            await verify_configured_2fa_code(
-                current_config,
-                code,
-                include_pending=True,
-                allow_recovery=False,
-            )
-        )
+        return await self.update_profile(str(conf_id), config)
 
     async def rename_profile(self, config_id: str, name: str | None) -> None:
         if not await self.acm.update_conf_info(config_id, name=name):

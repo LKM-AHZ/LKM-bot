@@ -152,11 +152,6 @@ class BotCoreLifecycle:
         keeps falling back to local tokens).
         """
         try:
-            from bot.lkm.account_auth import (
-                AUTH_BASE_URL_ENV,
-                AUTH_TOKEN_ENV,
-                auth_mode,
-            )
             from bot.lkm.backend_client import BackendUnavailable, get_backend_client
 
             client = get_backend_client()
@@ -175,16 +170,6 @@ class BotCoreLifecycle:
                     )
                 else:
                     logger.info(f"LKM-service media backend ready: {status}")
-
-            mode = auth_mode(self.bot_config)
-            if mode in {"both", "backend"} and not (
-                os.environ.get(AUTH_BASE_URL_ENV, "").strip()
-                and os.environ.get(AUTH_TOKEN_ENV, "").strip()
-            ):
-                logger.warning(
-                    f"dashboard.auth_mode={mode} but {AUTH_BASE_URL_ENV}/"
-                    f"{AUTH_TOKEN_ENV} are not configured; community login will fail"
-                )
         except Exception as exc:
             logger.warning(f"backend link self-check failed: {exc}")
 

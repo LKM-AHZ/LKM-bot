@@ -50,7 +50,6 @@ from bot.dashboard.services.plugin_service import (
 )
 from bot.dashboard.services.provider_config_service import ProviderConfigService
 from bot.dashboard.services.skills_service import SkillArchive, SkillsServiceError
-from bot.lkm.sso import SSO_PUBLIC_KEY_FILE_ENV
 
 JWT_SECRET = "fastapi-v1-test-secret-with-32-bytes"
 
@@ -1047,9 +1046,45 @@ async def asgi_client(asgi_app):
         yield client
 
 
+_TEST_UID = "fastapi-v1-test-uid"
+_TEST_PERMISSIONS = sorted(
+    {
+        "bot.dashboard." + scope.replace(":", ".")
+        for scope in (
+            "bot",
+            "provider",
+            "persona",
+            "im",
+            "config",
+            "chat",
+            "data",
+            "file",
+            "plugin",
+            "mcp",
+            "skill",
+            "kb",
+            "system",
+            "tool",
+            "chat:admin",
+        )
+    }
+    | {"platform.account.read", "platform.account.manage"}
+)
+
+
+@pytest.fixture(autouse=True)
+def _allow_dashboard_authz(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Integration deployments resolve permissions through AUTH; tests grant them all."""
+
+    async def _resolve_user(uid: str) -> dict:
+        return {"permissions": _TEST_PERMISSIONS}
+
+    monkeypatch.setattr("bot.lkm.authz.resolve_user", _resolve_user)
+
+
 def _jwt_headers() -> dict[str, str]:
     token = jwt.encode(
-        {"username": "fastapi-v1-test"},
+        {"username": "fastapi-v1-test", "uid": _TEST_UID},
         JWT_SECRET,
         algorithm="HS256",
     )
@@ -1127,10 +1162,9 @@ async def test_stats_routes_select_sections(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("desktop_auth", [False, True])
 @pytest.mark.parametrize("status", ["missing", "unavailable", "detected"])
 async def test_version_routes_return_startup_runtime_snapshot(
-    monkeypatch, tmp_path, fake_core_lifecycle, fake_db: FakeDb, desktop_auth, status
+    monkeypatch, tmp_path, fake_core_lifecycle, fake_db: FakeDb, status
 ):
     """Both version routes and auth modes expose the same startup snapshot."""
     platform = SimpleNamespace(
@@ -1151,21 +1185,7 @@ async def test_version_routes_return_startup_runtime_snapshot(
     monkeypatch.setattr(process_sandbox, "create_process_sandbox", factory)
     monkeypatch.setattr(process_sandbox, "get_bot_temp_path", lambda: str(tmp_path))
     monkeypatch.setattr(
-        stat_service, "is_desktop_session_auth_enabled", lambda: desktop_auth
-    )
-    monkeypatch.setattr(
         stat_service, "get_dashboard_version", AsyncMock(return_value="v1.2.3")
-    )
-    monkeypatch.setattr(
-        stat_service, "is_password_storage_upgraded", AsyncMock(return_value=True)
-    )
-    monkeypatch.setattr(
-        stat_service,
-        "get_dashboard_password_hash",
-        lambda *args, **kwargs: "stored-hash",
-    )
-    monkeypatch.setattr(
-        stat_service.StatService, "is_default_cred", AsyncMock(return_value=False)
     )
     app = create_dashboard_asgi_app(
         core_lifecycle=fake_core_lifecycle,
@@ -1256,7 +1276,7 @@ async def test_v1_scope_dependencies_accept_dashboard_cookie(
     asgi_client: httpx.AsyncClient,
 ):
     token = jwt.encode(
-        {"username": "fastapi-v1-cookie-test"},
+        {"username": "fastapi-v1-cookie-test", "uid": _TEST_UID},
         JWT_SECRET,
         algorithm="HS256",
     )
@@ -1273,13 +1293,10 @@ async def test_v1_scope_dependencies_accept_dashboard_cookie(
 
 
 @pytest.mark.asyncio
-async def test_v1_password_credential_endpoints_close_with_community_sso(
+async def test_v1_password_credential_endpoints_do_not_exist(
     asgi_client: httpx.AsyncClient,
-    monkeypatch: pytest.MonkeyPatch,
 ):
-    """Integrated deployments accept panel sessions only from backend SSO tickets."""
-    monkeypatch.setenv(SSO_PUBLIC_KEY_FILE_ENV, "/etc/lkm/jwt/jwt-public.pem")
-
+    """Panel sessions come only from backend SSO tickets; no password entrance exists."""
     login = await asgi_client.post(
         "/api/v1/auth/login",
         json={"username": "lkmbot", "password": "whatever"},
@@ -1290,9 +1307,10 @@ async def test_v1_password_credential_endpoints_close_with_community_sso(
         headers={"X-LKMBot-Desktop-Session": "secret"},
     )
 
-    assert login.status_code == 403
-    assert setup.status_code == 403
-    assert desktop.status_code == 403
+    # 405 means the path shape is still matched by an SSO route with another verb.
+    assert login.status_code in {404, 405}
+    assert setup.status_code in {404, 405}
+    assert desktop.status_code in {404, 405}
     # The SSO exchange remains reachable; without a ticket it fails closed.
     sso = await asgi_client.get("/api/v1/auth/sso/token")
     assert sso.status_code == 401
@@ -2005,7 +2023,6 @@ async def test_config_update_revokes_only_affected_shell_sessions(
     shell = booter.shell
     assert isinstance(shell, LocalShellComponent)
     sessions = []
-    admin_context = None
     try:
         for role, profile, sender_id in (
             ("member", config, "member"),
@@ -2027,8 +2044,6 @@ async def test_config_update_revokes_only_affected_shell_sessions(
             )
             assert isinstance(result, str)
             sessions.append(shell._sessions[json.loads(result)["session_id"]])
-            if profile is config and sender_id == "creator":
-                admin_context = context
 
         service = asgi_app.state.services.config_profiles
         payload = copy.deepcopy(config)
@@ -4978,8 +4993,6 @@ async def test_diagnostic_export_respects_redaction_for_every_section(
     config.setdefault("dashboard", {}).update(
         password="private-password",
         jwt_secret="private-jwt-secret",
-        password_storage_upgraded=True,
-        password_change_required=False,
     )
     config["max_tokens"] = 4096
     plugin = service.core.plugin_manager.context.get_all_stars()[0]
@@ -5075,8 +5088,6 @@ async def test_diagnostic_export_respects_redaction_for_every_section(
             exported["diagnostic_network"]["local_endpoint"]
             == "http://192.168.1.2:6185/health"
         )
-        assert exported["dashboard"]["password_storage_upgraded"] is True
-        assert exported["dashboard"]["password_change_required"] is False
         assert exported["max_tokens"] == 4096
         assert exported["provider_sources"][0]["key"] == [
             "[REDACTED]" if redact else secret
@@ -5194,7 +5205,7 @@ async def test_v1_persistent_trace_routes(asgi_client, asgi_app, monkeypatch, tm
         response = await asgi_client.get("/api/v1/trace/history")
         assert response.status_code == 401
         token = jwt.encode(
-            {"username": "bot", "exp": int(time.time()) + 600},
+            {"username": "bot", "uid": _TEST_UID, "exp": int(time.time()) + 600},
             JWT_SECRET,
             algorithm="HS256",
         )
@@ -5261,7 +5272,7 @@ async def test_v1_trace_storage_cleanup_target(asgi_client, monkeypatch):
         stat_service.StatService, "get_storage_status", AsyncMock(return_value=usage)
     )
     token = jwt.encode(
-        {"username": "bot", "exp": int(time.time()) + 600},
+        {"username": "bot", "uid": _TEST_UID, "exp": int(time.time()) + 600},
         JWT_SECRET,
         algorithm="HS256",
     )

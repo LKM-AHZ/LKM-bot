@@ -12,8 +12,6 @@ import pytest
 
 from bot.core.dashboard_assets import get_dashboard_version
 from main import (
-    DASHBOARD_RESET_PASSWORD_ENV,
-    _apply_startup_env_flags,
     check_dashboard_files,
     check_env,
 )
@@ -62,30 +60,6 @@ def test_startup_rejects_unsupported_python_before_importing_dependencies(versio
 
     assert result.returncode == 1
     assert result.stderr.strip() == "Please run this project with Python 3.12 or later."
-
-
-def test_apply_startup_env_flags_sets_reset_password_env(monkeypatch):
-    monkeypatch.delenv(DASHBOARD_RESET_PASSWORD_ENV, raising=False)
-
-    _apply_startup_env_flags(["--webui-dir", "/tmp/webui", "--reset-password"])
-
-    assert os.environ[DASHBOARD_RESET_PASSWORD_ENV] == "1"
-
-
-def test_apply_startup_env_flags_ignores_unrelated_args(monkeypatch):
-    monkeypatch.delenv(DASHBOARD_RESET_PASSWORD_ENV, raising=False)
-
-    _apply_startup_env_flags(["--webui-dir", "/tmp/webui"])
-
-    assert DASHBOARD_RESET_PASSWORD_ENV not in os.environ
-
-
-def test_apply_startup_env_flags_does_not_reset_for_help(monkeypatch):
-    monkeypatch.delenv(DASHBOARD_RESET_PASSWORD_ENV, raising=False)
-
-    _apply_startup_env_flags(["--reset-password", "--help"])
-
-    assert DASHBOARD_RESET_PASSWORD_ENV not in os.environ
 
 
 def test_check_env_appends_user_site_packages_after_runtime_paths(monkeypatch):

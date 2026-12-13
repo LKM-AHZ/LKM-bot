@@ -1,21 +1,8 @@
 import asyncio
-import os
 from pathlib import Path
 
 import click
 from filelock import FileLock, Timeout
-
-DASHBOARD_INITIAL_PASSWORD_ENV = "BOT_DASHBOARD_INITIAL_PASSWORD"
-
-
-def _initialize_config_from_env(bot_root: Path) -> None:
-    if DASHBOARD_INITIAL_PASSWORD_ENV not in os.environ:
-        return
-
-    from bot.core.config.bot_config import BotConfig
-
-    BotConfig(config_path=str(bot_root / "data" / "cmd_config.json"))
-    click.echo("Initialized data/cmd_config.json with dashboard initial password.")
 
 
 async def initialize_bot(bot_root: Path, yes: bool = False) -> None:
@@ -46,8 +33,6 @@ async def initialize_bot(bot_root: Path, yes: bool = False) -> None:
     for name, path in paths.items():
         path.mkdir(parents=True, exist_ok=True)
         click.echo(f"{'Created' if not path.exists() else 'Directory exists'}: {path}")
-
-    _initialize_config_from_env(bot_root)
 
 
 @click.command()

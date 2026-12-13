@@ -15,14 +15,13 @@ cookie；票据是显式的、短期的、一次性的换取凭据，且面板�
 - 算法白名单**写死 RS256**（防 alg confusion：拿公钥当 HMAC 密钥的经典混淆）；
 - 校验 ``iss`` + ``aud=lkm:bot`` + ``type=bot_sso`` + ``account_level=admin``，别的 token
   一律不收（``iss`` 校验由 PyJWT 的 ``issuer=`` 完成；缺失/不符都归入 ``InvalidTokenError``
-  分支 → 302 回登录页，**不**改成 5xx）；
+  分支 → 503，面板没有可回落的登录页）；
 - ``jti`` is consumed atomically in shared Redis when configured; failures reject login;
 - 票据经 iframe URL query 传递 → 响应带 ``Cache-Control: no-store`` 与 ``Referrer-Policy:
   no-referrer``，且 302 后的 Location 不含票据（不进历史/日志/Referer）；
 - ``next`` 走白名单（仅同前缀内的绝对路径），防开放重定向；
-- **fail-safe**：票据无效 / 重放 → 302 回面板。配置了公钥变量即进入管理员 SSO 模式，密码
-  登录/初始化/桌面会话同时关闭；公钥不可读时面板不可登录（fail-closed），**不会**退化成一个
-  可以绕过后台授权的手动登录入口。
+- **fail-closed**：票据无效 / 重放 / 未配公钥 → 503，面板不可登录；不存在任何密码登录
+  或首启初始化入口，**不会**退化成一个可以绕过后台授权的手动登录。
 
 Shared Redis is mandatory for replicated PostgreSQL deployments. Standalone SQLite
 retains the local replay table when no Redis endpoint is configured.
@@ -91,26 +90,11 @@ _JTI_RETENTION_S = 120
 _consumed_jti: dict[str, float] = {}
 
 
-def is_admin_sso_configured() -> bool:
-    """Whether this bot is deployed as part of the community (SSO-only panel logins).
-
-    A configured key source means the panel belongs to a community deployment: only
-    backend-minted admin tickets may open a panel session. The password login, first-run
-    setup, and desktop-session endpoints are closed (see ``create_dashboard_asgi_app``).
-    Presence of the variable is what counts, not readability of the file: an unreadable
-    key must fail closed instead of silently re-enabling a second credential system.
-    """
-    return bool(
-        os.environ.get(SSO_PUBLIC_KEY_ENV, "").strip()
-        or os.environ.get(SSO_PUBLIC_KEY_FILE_ENV, "").strip()
-    )
-
-
 def _load_sso_public_key() -> str | None:
-    """取验签公钥：内联 env 优先，其次文件。都没有/读不到 → ``None``（SSO 关闭，fail-safe）。
+    """取验签公钥：内联 env 优先，其次文件。都没有/读不到 → ``None``（面板不可登录）。
 
     与 auth 侧 ``jwt_keys._pem`` 的差别：那里读不到文件直接抛（部署配置错误不该静默降级成
-    「无密钥」）；此处是**消费方**，宁可告警并回落面板自带登录页，也不能让面板起不来。
+    「无密钥」）；此处是**消费方**，宁可告警并让面板不可达，也不能让 bot 起不来。
     """
     inline = os.environ.get(SSO_PUBLIC_KEY_ENV, "").strip()
     if inline:
@@ -169,9 +153,20 @@ def _redirect(location: str) -> RedirectResponse:
     return response
 
 
-def _login_redirect() -> RedirectResponse:
-    """任何失败的统一出口：回面板自带登录页（SSO 不可用时的降级路径）。"""
-    return _redirect(f"{dashboard_base_path()}/#/auth/login")
+def _sso_unavailable() -> JSONResponse:
+    """统一失败出口：面板只能用后台票据进入，没有可回落的登录页。"""
+    response = JSONResponse(
+        {
+            "status": "error",
+            "message": (
+                "Bot panel sign-in is unavailable. Open the panel from the "
+                "community admin console."
+            ),
+        },
+        status_code=503,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 async def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
@@ -228,7 +223,7 @@ async def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
     from bot.dashboard.api.auth import get_auth_service
 
     service = await get_auth_service(request)
-    username = str(payload.get("username") or service.config["dashboard"]["username"])
+    username = str(payload.get("username") or payload.get("sub") or "admin")
     user_id = payload.get("sub")
     return (
         service.generate_jwt(username, auth_source="sso", user_id=user_id),
@@ -237,11 +232,11 @@ async def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
 
 
 @router.get("/auth/sso", include_in_schema=False)
-async def sso_login(request: Request) -> RedirectResponse:
+async def sso_login(request: Request):
     """用社区票据换面板会话：验签 → 一次性消费 → 签发面板 JWT → 302 进面板。"""
     exchanged = await _exchange_sso_ticket(request)
     if exchanged is None:
-        return _login_redirect()
+        return _sso_unavailable()
     token, username = exchanged
 
     # 惰性 import（同上，避免循环依赖）。

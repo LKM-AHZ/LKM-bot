@@ -36,22 +36,12 @@ from bot.core.db.po import PlatformStat
 from bot.core.desktop_runtime import (
     DESKTOP_MANAGED_RESTART_MESSAGE,
     is_desktop_managed_backend,
-    is_desktop_session_auth_enabled,
 )
 from bot.core.umo_alias import build_umo_alias_map, serialize_umo_alias
 from bot.core.updater import get_update_repository
-from bot.core.utils.auth_password import (
-    is_default_dashboard_password,
-    is_md5_dashboard_password,
-)
 from bot.core.utils.bot_path import get_bot_data_path, get_bot_path
 from bot.core.utils.storage_cleaner import StorageCleaner
 from bot.core.utils.version_comparator import VersionComparator
-from bot.dashboard.password_state import (
-    get_dashboard_password_hash,
-    is_password_change_required,
-    is_password_storage_upgraded,
-)
 
 
 class StatServiceError(Exception):
@@ -112,58 +102,18 @@ class StatService:
         return {"hours": hours, "minutes": minutes, "seconds": seconds}
 
     async def is_default_cred(self):
-        if is_desktop_session_auth_enabled():
-            return False
-        password_change_required = await is_password_change_required(
-            self.db_helper,
-            self.config,
-        )
-        if password_change_required:
-            return not DEMO_MODE
-
-        storage_upgraded = await is_password_storage_upgraded(
-            self.db_helper,
-            self.config,
-        )
-        if not storage_upgraded:
-            return False
-
-        username = self.config["dashboard"]["username"]
-        password = get_dashboard_password_hash(self.config, upgraded=True)
-        return (
-            username in {"bot", "lkmbot"} and is_default_dashboard_password(password)
-        ) and not DEMO_MODE
+        """Password login no longer exists; there is no default credential to flag."""
+        return False
 
     async def get_version(self) -> dict:
-        if is_desktop_session_auth_enabled():
-            return {
-                "version": VERSION,
-                "dashboard_version": await get_dashboard_version(
-                    self.dashboard_static_folder
-                ),
-                "change_pwd_hint": False,
-                "md5_pwd_hint": False,
-                "password_upgrade_required": False,
-                "runtime": self.runtime,
-            }
-        storage_upgraded = await is_password_storage_upgraded(
-            self.db_helper,
-            self.config,
-        )
-        password = get_dashboard_password_hash(
-            self.config,
-            upgraded=storage_upgraded,
-        )
-
-        md5_pwd_hint = is_md5_dashboard_password(password)
         return {
             "version": VERSION,
             "dashboard_version": await get_dashboard_version(
                 self.dashboard_static_folder
             ),
-            "change_pwd_hint": await self.is_default_cred(),
-            "md5_pwd_hint": md5_pwd_hint,
-            "password_upgrade_required": not storage_upgraded,
+            "change_pwd_hint": False,
+            "md5_pwd_hint": False,
+            "password_upgrade_required": False,
             "runtime": self.runtime,
         }
 

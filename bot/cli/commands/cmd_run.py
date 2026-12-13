@@ -9,8 +9,6 @@ from filelock import FileLock, Timeout
 
 from ..utils import check_bot_root, check_dashboard, get_bot_root
 
-DASHBOARD_RESET_PASSWORD_ENV = "BOT_RESET_DASHBOARD_PASSWORD"
-
 
 async def run_bot(bot_root: Path) -> None:
     """Run LKMBot"""
@@ -30,13 +28,8 @@ async def run_bot(bot_root: Path) -> None:
 
 @click.option("--reload", "-r", is_flag=True, help="Auto-reload plugins")
 @click.option("--port", "-p", help="LKMBot Dashboard port", required=False, type=str)
-@click.option(
-    "--reset-password",
-    is_flag=True,
-    help="Reset dashboard initial password on startup",
-)
 @click.command()
-def run(reload: bool, port: str | None, reset_password: bool) -> None:
+def run(reload: bool, port: str | None) -> None:
     """Run LKMBot"""
     try:
         os.environ["BOT_CLI"] = "1"
@@ -56,9 +49,6 @@ def run(reload: bool, port: str | None, reset_password: bool) -> None:
         if reload:
             click.echo("Plugin auto-reload enabled")
             os.environ["BOT_RELOAD"] = "1"
-
-        if reset_password:
-            os.environ[DASHBOARD_RESET_PASSWORD_ENV] = "1"
 
         lock_file = bot_root / "bot.lock"
         lock = FileLock(lock_file, timeout=5)
