@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import LifeConfig, PersonaConfig
 from bot.life.persona.service import PersonaService
+from tests.pg_support import make_test_database
 
 PERSONA = "persona-a"
 SESSION = "aiocqhttp:GroupMessage:1"

@@ -31,7 +31,7 @@ kubectl -n lkm logs -f deploy/lkmbot        # 面板只经社区后台 SSO 登�
 - **面板不发布宿主端口**，经 APISIX 网关以 `bot.<社群域名>` 暴露；镜像 `lkm-bot:latest`
   需自行构建并让集群可拉取（kind 用 `deploy/k8s/overlays/kind/setup.sh` 注入）。
   证书按 `gen-tls.sh` 的键名导入（`bot.<域名>_fullchain.pem` / `_privkey.pem`）。
-- **数据走 PVC**，Deployment 用 `strategy: Recreate`：SQLite 单写者 + RWO 卷不能被两个 Pod 同时挂载。
+- **数据走 RWX PVC**：业务库在 PostgreSQL，插件/配置/附件/FAISS 在共享卷；Deployment 采用滚动更新，多个副本共享同一数据库与共享文件锁。
 - **代码沙箱（Shipyard）不在集群内自托管**：Bay 依赖 Docker Engine API 在宿主 spawn 兄弟容器、
   并把宿主路径 bind 进沙箱，与 k8s 的调度/网络模型不兼容（节点多为 containerd，没有 docker.sock）。
   需要沙箱时，在面板「配置 → 沙箱」把 endpoint 指向**集群外**的 Bay。

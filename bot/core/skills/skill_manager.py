@@ -636,6 +636,12 @@ class SkillManager:
             active = scoped.get(ref.key, {}).get(
                 "enabled", skill_configs.get(skill_name, {}).get("active", True)
             )
+            if ref.key not in scoped:
+                override = sp.get(
+                    ref.key, None, scope=SETTINGS_SCOPE, scope_id="global"
+                )
+                if isinstance(override, dict) and "enabled" in override:
+                    active = bool(override["enabled"])
             if active_only and not active:
                 continue
             description = ""
@@ -693,6 +699,12 @@ class SkillManager:
             active = scoped.get(ref.key, {}).get(
                 "enabled", skill_configs.get(skill_name, {}).get("active", True)
             )
+            if ref.key not in scoped:
+                override = sp.get(
+                    ref.key, None, scope=SETTINGS_SCOPE, scope_id="global"
+                )
+                if isinstance(override, dict) and "enabled" in override:
+                    active = bool(override["enabled"])
             if active_only and not active:
                 continue
             description = ""

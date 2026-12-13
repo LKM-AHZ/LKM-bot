@@ -7,9 +7,9 @@ import time
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import ExpressionConfig, LifeConfig, MemoryEmbeddingConfig
 from bot.life.expression.service import ExpressionService
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 

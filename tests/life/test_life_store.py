@@ -7,8 +7,8 @@ import time
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.store import LifeStore
+from tests.pg_support import make_test_database
 
 
 def _row(message_id: str, ts: int | None = None) -> dict:

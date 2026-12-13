@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.heartflow.focus.store import FocusStore
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 OTHER = "aiocqhttp:GroupMessage:2"

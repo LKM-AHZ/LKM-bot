@@ -7,12 +7,12 @@ import time
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import EmojiConfig, LifeConfig, MemoryEmbeddingConfig
 from bot.life.emoji.service import EmojiService
 from bot.life.emoji.tools import register_emoji_tools
 from bot.life.memory.store import tokenize
 from bot.life.sender import SendResult
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16

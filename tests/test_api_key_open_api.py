@@ -9,13 +9,13 @@ from werkzeug.datastructures import FileStorage
 
 from bot.core import LogBroker
 from bot.core.core_lifecycle import BotCoreLifecycle
-from tests.pg_support import make_test_database
 from bot.dashboard.api import open_api as open_api_routes
 from bot.dashboard.asgi_runtime import FastAPIAppAdapter
 from bot.dashboard.responses import ok
 from bot.dashboard.server import BotDashboard
 from bot.dashboard.services import auth_service
 from bot.lkm import authz
+from tests.pg_support import make_test_database
 
 _TEST_JWT_UID = "api-key-test-admin"
 _TEST_PERMISSIONS = sorted(
@@ -82,7 +82,6 @@ async def _create_api_key(
 
 @pytest_asyncio.fixture(scope="module")
 async def core_lifecycle_td(tmp_path_factory, dashboard_test_config):
-    tmp_db_path = tmp_path_factory.mktemp("data") / "test_data_api_key.db"
     db = make_test_database()
     log_broker = LogBroker()
     core_lifecycle = BotCoreLifecycle(log_broker, db)

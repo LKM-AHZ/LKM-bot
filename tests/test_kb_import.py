@@ -6,7 +6,6 @@ import pytest_asyncio
 
 from bot.core import LogBroker
 from bot.core.core_lifecycle import BotCoreLifecycle
-from tests.pg_support import make_test_database
 from bot.core.exceptions import KnowledgeBaseUploadError
 from bot.core.knowledge_base.kb_helper import KBHelper
 from bot.core.knowledge_base.models import KBDocument
@@ -15,6 +14,7 @@ from bot.dashboard.server import BotDashboard
 from bot.dashboard.services import auth_service
 from bot.dashboard.services.knowledge_base_service import KnowledgeBaseService
 from bot.lkm import authz
+from tests.pg_support import make_test_database
 
 _TEST_JWT_UID = "kb-import-test-admin"
 _TEST_PERMISSIONS = sorted(
@@ -53,7 +53,6 @@ def _allow_dashboard_authz(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest_asyncio.fixture(scope="module")
 async def core_lifecycle_td(tmp_path_factory, dashboard_test_config):
     """Creates and initializes a core lifecycle instance with a temporary database."""
-    tmp_db_path = tmp_path_factory.mktemp("data") / "test_data_kb.db"
     db = make_test_database()
     log_broker = LogBroker()
     core_lifecycle = BotCoreLifecycle(log_broker, db)

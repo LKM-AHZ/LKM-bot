@@ -7,10 +7,10 @@ import time
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import PersonConfig
 from bot.life.person.names import clean_name, derive_person_id, normalize_name
 from bot.life.person.store import PersonStore
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 

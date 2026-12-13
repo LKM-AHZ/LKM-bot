@@ -18,7 +18,6 @@ import yaml
 
 from bot.api.star import ServiceRequirement, requires_services, service_contract
 from bot.core import resource_settings
-from tests.pg_support import make_test_database
 from bot.core.resource_settings import SETTINGS_SCOPE
 from bot.core.star import star_manager as star_manager_module
 from bot.core.star.context import Context
@@ -39,6 +38,7 @@ from bot.core.utils.pip_installer import PipInstallError
 from bot.core.utils.plugin_scope import plugin_scope
 from bot.core.utils.requirements_utils import MissingRequirementsPlan
 from bot.core.utils.shared_preferences import SharedPreferences
+from tests.pg_support import make_test_database
 
 # --- Test Data & Helpers ---
 

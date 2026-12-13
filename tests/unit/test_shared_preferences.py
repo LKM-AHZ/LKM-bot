@@ -2,8 +2,8 @@
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.core.utils.shared_preferences import SharedPreferences
+from tests.pg_support import make_test_database
 
 
 @pytest_asyncio.fixture

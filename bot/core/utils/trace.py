@@ -1,4 +1,4 @@
-"""SDK-managed traces bridged to local SQLite and live JSON updates."""
+"""SDK-managed traces bridged to the shared PostgreSQL trace store and live JSON updates."""
 
 import json
 import secrets

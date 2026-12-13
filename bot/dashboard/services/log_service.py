@@ -203,38 +203,35 @@ class LogService:
             history = []
             # Do not enable tracing or change trace settings; only read what
             # the shared bot_trace schema already holds.
-            if manifest["trace_enabled"]:
-                try:
-                    store = get_trace_store(self.config)
-                    page = store.list_traces(
-                        limit=50, start_time=start_time, end_time=end_time
-                    )
-                    history_bytes = 0
-                    for summary in page["traces"]:
-                        detail = store.get_trace(summary["trace_id"])
-                        if detail is None:
-                            continue
-                        size = len(json.dumps(detail, ensure_ascii=False).encode())
-                        if history_bytes + size > 16 * 1024 * 1024:
-                            break
-                        history_bytes += size
-                        history.append(detail)
-                        redactor.collect(detail)
-                    manifest["trace_history"].update(
-                        count=len(history),
-                        status="available" if history else "no_history",
-                        truncated=len(history) < page["total"],
-                    )
-                except Exception as exc:
-                    manifest["trace_history"].update(
-                        count=len(history),
-                        status="partial" if history else "unavailable",
-                    )
-                    manifest["skipped"].append(
-                        {"name": "traces/history.jsonl", "reason": type(exc).__name__}
-                    )
-            else:
-                manifest["trace_history"]["status"] = "disabled_no_history"
+            try:
+                store = get_trace_store(self.config)
+                page = store.list_traces(
+                    limit=50, start_time=start_time, end_time=end_time
+                )
+                history_bytes = 0
+                for summary in page["traces"]:
+                    detail = store.get_trace(summary["trace_id"])
+                    if detail is None:
+                        continue
+                    size = len(json.dumps(detail, ensure_ascii=False).encode())
+                    if history_bytes + size > 16 * 1024 * 1024:
+                        break
+                    history_bytes += size
+                    history.append(detail)
+                    redactor.collect(detail)
+                manifest["trace_history"].update(
+                    count=len(history),
+                    status="available" if history else "no_history",
+                    truncated=len(history) < page["total"],
+                )
+            except Exception as exc:
+                manifest["trace_history"].update(
+                    count=len(history),
+                    status="partial" if history else "unavailable",
+                )
+                manifest["skipped"].append(
+                    {"name": "traces/history.jsonl", "reason": type(exc).__name__}
+                )
             needed_bytes = 0
             for path in log_files:
                 with contextlib.suppress(OSError):

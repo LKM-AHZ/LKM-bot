@@ -7,8 +7,8 @@ import pytest
 import pytest_asyncio
 
 from bot.core.db.po import ConversationEvent, ConversationV3
-from tests.pg_support import make_test_database
 from bot.dashboard.services.chat_service import ChatService
+from tests.pg_support import make_test_database
 
 
 @pytest_asyncio.fixture

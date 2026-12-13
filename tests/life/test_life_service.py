@@ -9,11 +9,11 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import LifeConfig
 from bot.life.heartflow.runtime import TurnEntry, TurnRuntime
 from bot.life.pipeline import LifeIngestStage
 from bot.life.service import LifeService, set_life_service
+from tests.pg_support import make_test_database
 
 
 class FakeComponent:

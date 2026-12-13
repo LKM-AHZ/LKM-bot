@@ -36,7 +36,7 @@ def _clamp(value: Any, low: float, high: float, fallback: float) -> float:
 
 
 class PersonaStore:
-    """Async SQLite store for persona profiles."""
+    """Async store for persona profiles."""
 
     def __init__(
         self, db_helper: BaseDatabase, config: PersonaConfig | None = None

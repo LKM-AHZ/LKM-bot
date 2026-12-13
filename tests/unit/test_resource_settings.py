@@ -6,9 +6,9 @@ from mcp.types import Tool
 
 from bot.core import resource_settings
 from bot.core.agent.mcp_client import MCPClient, MCPTool
-from tests.pg_support import make_test_database
 from bot.core.resource_settings import ResourceRef, resolve_tools, tool_ref
 from bot.core.utils.shared_preferences import SharedPreferences
+from tests.pg_support import make_test_database
 
 
 @pytest.mark.asyncio

@@ -11,7 +11,6 @@ import pytest
 import pytest_asyncio
 
 from bot.core.agent.tool import FunctionTool
-from tests.pg_support import make_test_database
 from bot.core.provider.entities import LLMResponse
 from bot.core.provider.provider import Provider
 from bot.life.config import LifeConfig, SubAgentConfig
@@ -25,6 +24,7 @@ from bot.life.subagent.tools import (
     register_subagent_tools,
     unregister_subagent_tools,
 )
+from tests.pg_support import make_test_database
 
 
 class FakeManager:

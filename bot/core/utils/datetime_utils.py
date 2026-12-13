@@ -16,7 +16,7 @@ def generate_timestamp_id() -> str:
 def normalize_datetime_utc(dt: datetime | None) -> datetime | None:
     """Normalize datetime values to UTC.
 
-    Naive datetimes are interpreted as UTC to match SQLite storage behavior.
+    Naive datetimes are interpreted as UTC to match database storage behavior.
     """
     if dt is None:
         return None

@@ -2,7 +2,7 @@
 
 The upstream project batched anonymous counters and POSTed them to a third-party endpoint
 (hostname, Python version, OS, installation id). This fork keeps only the local half: per-platform
-message counters written into the bot's own SQLite database and rendered on the dashboard
+message counters written into the bot's PostgreSQL database and rendered on the dashboard
 statistics page. Nothing here performs network I/O — the bot must not phone home by default.
 """
 

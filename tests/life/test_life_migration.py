@@ -14,7 +14,6 @@ import pytest_asyncio
 from sqlmodel import select
 
 from bot.core.db.po import PlatformMessageHistory
-from tests.pg_support import make_test_database
 from bot.life.emoji.models import LifeEmoji
 from bot.life.expression.models import LifeExpression
 from bot.life.jargon.models import LifeJargon
@@ -23,6 +22,7 @@ from bot.life.memory.models import LifeMemory
 from bot.life.migration.service import MigrationService, _memory_kind
 from bot.life.migration.source import build_session_key, to_ts
 from bot.life.person.models import LifePerson, LifePersonFact
+from tests.pg_support import make_test_database
 
 UMO = "aiocqhttp:GroupMessage:1001"
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 32

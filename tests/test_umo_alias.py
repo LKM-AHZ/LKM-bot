@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from sqlmodel import text
 
 from bot.builtin_stars.builtin_commands.commands.name import NameCommand
 from bot.core.star.filter.permission import PermissionType, PermissionTypeFilter
@@ -133,24 +132,6 @@ async def test_concurrent_manual_and_auto_name_upserts_preserve_manual_alias(tem
     assert alias.creator_sender_id == "admin-1"
     assert alias.auto_name == "Engineering Group"
     assert alias.user_alias == "Backend Room"
-
-
-@pytest.mark.asyncio
-async def test_database_initialization_removes_redundant_umo_index(temp_db):
-    async with temp_db.get_db() as session:
-        async with session.begin():
-            await session.execute(
-                text("CREATE UNIQUE INDEX ix_umo_aliases_umo ON umo_aliases (umo)")
-            )
-
-    await temp_db.initialize()
-
-    async with temp_db.get_db() as session:
-        result = await session.execute(text("PRAGMA index_list(umo_aliases)"))
-        indexes = result.fetchall()
-
-    assert "ix_umo_aliases_umo" not in {row[1] for row in indexes}
-    assert any(row[2] for row in indexes)
 
 
 @pytest.mark.asyncio

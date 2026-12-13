@@ -818,6 +818,28 @@ class BotImporter:
                     await session.execute(delete(model_class))
                     logger.debug(f"已清空知识库表 {table_name}")
 
+        # Documents live in PostgreSQL schemas keyed by the KB directory, so
+        # clear them with the metadata before directories disappear.
+        clear_ids = set(known_kb_ids) | set(self.kb_manager.kb_insts)
+        if kb_root.is_dir():
+            for entry in kb_root.iterdir():
+                if entry.is_dir() and ((entry / "doc.db").is_file() or (entry / "index.faiss").is_file()):
+                    clear_ids.add(entry.name)
+        from bot.core.db.vec_db.faiss_impl.document_storage import DocumentStorage
+
+        for kb_id in clear_ids:
+            kb_dir = resolve_safe_kb_dir(kb_root, kb_id)
+            if kb_dir is None:
+                continue
+            storage = DocumentStorage(str(kb_dir / "doc.db"))
+            try:
+                await storage.connect()
+                await storage.delete_documents({})
+            except Exception:
+                pass
+            finally:
+                await storage.close()
+
         # Terminate and delete loaded KB instances first so file handles close.
         for kb_id in list(self.kb_manager.kb_insts.keys()):
             kb_helper = self.kb_manager.kb_insts[kb_id]
@@ -949,7 +971,17 @@ class BotImporter:
                             conn, checkfirst=True
                         )
                     )
-                for table_name, rows in data.items():
+                # PostgreSQL enforces foreign keys per batch, so parent tables
+                # must be inserted before their dependent child rows.
+                table_priority = {
+                    "conversations_v3": 0,
+                    "conversation_events": 1,
+                    "platform_message_history": 2,
+                    "webchat_threads": 3,
+                }
+                for table_name, rows in sorted(
+                    data.items(), key=lambda item: table_priority.get(item[0], 10)
+                ):
                     model_class = (
                         ConversationV2
                         if table_name == "conversations"
@@ -994,6 +1026,8 @@ class BotImporter:
 
                     imported[table_name] = count
                     logger.debug(f"导入表 {table_name}: {count} 条记录")
+                    if table_name in {"conversations_v3", "platform_message_history"}:
+                        await session.flush()
                 await session.flush()
                 if "conversations" in data:
                     await migrate_conversations(

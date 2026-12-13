@@ -47,7 +47,7 @@ class SharedPreferences:
         # table can hold gigabytes of plugin KV data, so preloading it at startup
         # (as PR #9649 did) can OOM the process. Reads that miss the overlay fall
         # back to point queries against the database: async reads await the async
-        # engine, while deprecated synchronous reads use a dedicated sync SQLite
+        # engine, while deprecated synchronous reads use a dedicated sync psycopg
         # connection so they never block on (or deadlock against) the async pool.
         # See https://github.com/AstrBotDevs/AstrBot/pull/9649 for the original
         # deadlock scenario and design rationale.
@@ -343,7 +343,7 @@ class SharedPreferences:
             Preferences matching the supplied filters.
         """
         try:
-            return self.db_helper.get_preferences_sync(scope, scope_id, key)
+            persisted = self.db_helper.get_preferences_sync(scope, scope_id, key)
         except Exception as exc:
             logger.warning(
                 "SharedPreferences sync range_get() failed for %s/%s/%s: %s",
@@ -352,7 +352,25 @@ class SharedPreferences:
                 key,
                 exc,
             )
-            return []
+            persisted = []
+        values = {
+            (preference.scope, preference.scope_id, preference.key): preference
+            for preference in persisted
+        }
+        with self._cache_lock:
+            for (cache_scope, cache_scope_id, cache_key), value in self._cache.items():
+                if (
+                    cache_scope == scope
+                    and (scope_id is None or cache_scope_id == scope_id)
+                    and (key is None or cache_key == key)
+                ):
+                    values[(cache_scope, cache_scope_id, cache_key)] = Preference(
+                        scope=cache_scope,
+                        scope_id=cache_scope_id,
+                        key=cache_key,
+                        value={"val": deepcopy(value)},
+                    )
+        return list(values.values())
 
     async def range_get_async(
         self,
@@ -587,6 +605,10 @@ class SharedPreferences:
             )
         resolved_scope = scope or "unknown"
         resolved_scope_id = scope_id or "unknown"
+        with self._cache_lock:
+            cached = self._cache.get((resolved_scope, resolved_scope_id, key), _MISSING)
+            if cached is not _MISSING:
+                return default if cached is None else deepcopy(cached)
         # Synchronous callers use the dedicated psycopg pool instead of the
         # event-loop-owned pool, so this cannot deadlock the loop.
         try:

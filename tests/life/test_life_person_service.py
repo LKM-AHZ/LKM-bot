@@ -8,9 +8,9 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import LifeConfig, PersonConfig
 from bot.life.person.service import PersonService, infer_category
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 

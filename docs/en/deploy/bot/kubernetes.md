@@ -34,8 +34,9 @@ Things worth knowing (details in that repo's `DEPLOYMENT.md` "LKM Bot" section a
   The `lkm-bot:latest` image must be built and made pullable by the cluster (for kind, use
   `deploy/k8s/overlays/kind/setup.sh`). Import the certificate using `gen-tls.sh`'s key names
   (`bot.<domain>_fullchain.pem` / `_privkey.pem`).
-- **Data lives on a PVC**, and the Deployment uses `strategy: Recreate`: SQLite has a single writer and
-  an RWO volume cannot be mounted by two Pods at once.
+- **Data lives on an RWX PVC**: the business database is PostgreSQL; plugins, configuration,
+  attachments, and FAISS live on the shared volume. The Deployment rolls with multiple replicas
+  sharing one database and file locks.
 - **The code sandbox (Shipyard) is not self-hosted in-cluster**: Bay spawns sibling containers through
   the Docker Engine API and bind-mounts host paths, which does not fit Kubernetes' scheduling/network
   model (nodes usually run containerd and have no docker.sock). If you need the sandbox, point its

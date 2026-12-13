@@ -165,7 +165,7 @@ class FutureTaskTool(FunctionTool[BotAgentContext]):
             # value straight from the scheduler instead.
             next_run = cron_mgr.get_next_run_time(job.job_id) or job.next_run_time
             if next_run is not None:
-                # Scheduler/DB values are always UTC, even when naive (SQLite
+                # Scheduler/DB values are always UTC, even when naive (database
                 # has no tz-aware column type), so restore the UTC label
                 # before converting to the display timezone.
                 if next_run.tzinfo is None:
@@ -345,7 +345,7 @@ class FutureTaskTool(FunctionTool[BotAgentContext]):
             for j in jobs:
                 next_run = j.next_run_time
                 if next_run is not None:
-                    # DB values are always UTC, even when naive (SQLite has
+                    # DB values are always UTC, even when naive (database has
                     # no tz-aware column type), so restore the UTC label
                     # before converting to the display timezone.
                     if next_run.tzinfo is None:

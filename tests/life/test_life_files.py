@@ -9,13 +9,13 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.core.message.components import File
 from bot.life.config import FilesConfig, LifeConfig
 from bot.life.files.service import FileService
 from bot.life.files.store import FileStore, FileStoreError
 from bot.life.files.tools import register_file_tools, unregister_file_tools
 from bot.life.service import LifeService, set_life_service
+from tests.pg_support import make_test_database
 
 
 def _store(tmp_path, **kwargs) -> FileStore:

@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import FocusConfig
 from bot.life.heartflow.focus.service import FocusService
 from bot.life.ingest import IngestedMessage
+from tests.pg_support import make_test_database
 
 A = "aiocqhttp:GroupMessage:1"
 B = "aiocqhttp:GroupMessage:2"

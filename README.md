@@ -234,11 +234,13 @@ _私は、高性能ですから!_
 
 ## High availability deployments
 
-Set `LKM_BOT_DATABASE_URL` to a shared PostgreSQL database (psycopg), configure
-`LKM_BOT_REDIS_URL` or `LKM_BOT_REDIS_SENTINELS`, and provide the same
-`LKM_BOT_DASHBOARD_JWT_SECRET` on every replica. PostgreSQL deployments require
-shared Redis and a session secret of at least 32 characters. `LKM_BOT_HA=true`
-rejects SQLite fallback. Standalone SQLite remains available without HA.
+PostgreSQL is the only supported database: set `LKM_BOT_DATABASE_URL`
+(psycopg) or the process fails at startup. For a multi-replica deployment set
+`LKM_BOT_HA=true`, configure `LKM_BOT_REDIS_URL` or
+`LKM_BOT_REDIS_SENTINELS`, and provide the same
+`LKM_BOT_DASHBOARD_JWT_SECRET` (at least 32 characters) on every replica.
+A single instance can run on PostgreSQL without the HA flag. Diagnostic traces
+also live in the shared `bot_trace` schema, so there are no local SQLite files.
 
 The root repository owns the two-replica Kubernetes deployment, RWX storage,
 PDB, account leadership, three-image release bundle and `migrate-bot` gate.

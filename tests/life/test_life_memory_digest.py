@@ -9,11 +9,11 @@ import time
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import MemoryDigestConfig
 from bot.life.memory.digest import DigestBuilder
 from bot.life.memory.importer import MemoryImporter
 from bot.life.memory.store import MemoryStore
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 

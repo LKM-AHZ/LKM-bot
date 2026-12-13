@@ -9,7 +9,6 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import EmojiConfig, MemoryEmbeddingConfig
 from bot.life.emoji.semantic import (
     CONTENT,
@@ -22,6 +21,7 @@ from bot.life.emoji.semantic import (
 from bot.life.emoji.service import EmojiService
 from bot.life.emoji.store import EmojiStore
 from bot.life.memory.store import pack_vector
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 

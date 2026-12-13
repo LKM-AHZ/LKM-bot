@@ -20,7 +20,6 @@ from werkzeug.datastructures import FileStorage
 
 from bot.core import LogBroker
 from bot.core.core_lifecycle import BotCoreLifecycle
-from tests.pg_support import make_test_database
 from bot.core.desktop_runtime import DESKTOP_MANAGED_RESTART_MESSAGE
 from bot.core.message.interactive_ui import ViewSpec
 from bot.core.resource_settings import ResourceRef
@@ -39,6 +38,7 @@ from tests.fixtures.helpers import (
     MockPluginBuilder,
     create_mock_updater_install,
 )
+from tests.pg_support import make_test_database
 
 PLUGIN_PAGE_DEMO_NAME = "bot_plugin_page_demo"
 PLUGIN_PAGE_DEMO_PAGE_NAME = "bridge-demo"
@@ -263,7 +263,6 @@ window.renderTabs = renderTabs;
 @pytest_asyncio.fixture(scope="module")
 async def core_lifecycle_td(tmp_path_factory, dashboard_test_config):
     """Creates and initializes a core lifecycle instance with a temporary database."""
-    tmp_db_path = tmp_path_factory.mktemp("data") / "test_data_v3.db"
     db = make_test_database()
     log_broker = LogBroker()
     core_lifecycle = BotCoreLifecycle(log_broker, db)

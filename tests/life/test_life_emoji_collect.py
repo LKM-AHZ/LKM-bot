@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import EmojiConfig
 from bot.life.emoji.collect import EmojiCollector
 from bot.life.emoji.store import EmojiStore
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32

@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import LifeConfig, ToolResultConfig
 from bot.life.service import LifeService, set_life_service
 from bot.life.toolresult.condense import build_task, run_condense, should_condense
@@ -18,6 +17,7 @@ from bot.life.toolresult.read import (
     unregister_tool_result_tools,
 )
 from bot.life.toolresult.store import StoredToolResult, ToolResultStore
+from tests.pg_support import make_test_database
 
 
 class FakeManager:

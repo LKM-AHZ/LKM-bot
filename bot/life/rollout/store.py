@@ -3,7 +3,7 @@
 The report is the input of the gray dashboard: how many turns were released,
 how many would have been answered, how the debounce latency is distributed and
 which sessions dominate the window. SQL does the counting; the latency
-percentiles are computed in Python because SQLite has no percentile function.
+percentiles are computed in Python for portability.
 """
 
 from __future__ import annotations

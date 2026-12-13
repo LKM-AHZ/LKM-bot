@@ -322,7 +322,7 @@ def conversation_revision_columns(owner=ConversationV3.id):
 
 
 class ConversationStore:
-    """Store shared conversation events using short SQLite write transactions."""
+    """Store shared conversation events using short PostgreSQL write transactions."""
 
     def __init__(self, db):
         self.db = db
@@ -806,7 +806,7 @@ class ConversationStore:
             .limit(1)
             .correlate(conversation_ids)
         )
-        # Equality on type lets SQLite seek the metadata index without scanning
+        # Equality on type lets PostgreSQL seek the metadata index without scanning
         # the context tail. The creation event precedes every update.
         updated_usage = usage_query.where(
             ConversationEvent.type == "conversation.updated"

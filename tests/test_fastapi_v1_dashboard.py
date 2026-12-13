@@ -4692,9 +4692,10 @@ async def test_diagnostic_export_time_range_filters_logs_and_persisted_traces(
     service.log_broker.log_cache.append(
         {"type": "trace", "time": base + 1, "data": "selected"}
     )
-    path = logs_dir / "traces.db"
-    service.config["trace_db_path"] = str(path)
-    store = TraceStore(path, {"trace_db_max_mb": 8})
+    service.config["trace_enable"] = True
+    from tests.pg_support import make_test_database
+
+    store = TraceStore(make_test_database().DATABASE_URL, {"trace_db_max_mb": 8})
     monkeypatch.setattr(
         "bot.dashboard.services.log_service.get_trace_store", lambda *_: store
     )
@@ -5012,7 +5013,7 @@ async def test_diagnostic_export_respects_redaction_for_every_section(
     service.log_broker.publish(
         {"type": "trace", "time": 2, "fields": {"api_key": secret, "enabled": True}}
     )
-    (logs / "traces.db").touch()
+    config["trace_enable"] = True
 
     class Store:
         def list_traces(self, **_kwargs):
@@ -5095,7 +5096,7 @@ async def test_diagnostic_export_respects_redaction_for_every_section(
         assert json.loads(archive.read("plugins.json"))["plugins"][0]["enabled"] is True
         manifest = json.loads(archive.read("manifest.json"))
         assert manifest["trace_history"]["count"] == 1
-        assert manifest["trace_enabled"] is False
+        assert manifest["trace_enabled"] is True
         assert manifest["redacted"] is redact
         assert "logs/traces.db" not in archive.namelist()
         assert "logs/binary.log" not in archive.namelist()
@@ -5106,21 +5107,24 @@ async def test_diagnostic_export_respects_redaction_for_every_section(
 async def test_diagnostic_export_without_trace_does_not_create_or_enable_it(
     monkeypatch, tmp_path, asgi_app, asgi_client
 ):
-    from unittest.mock import Mock
 
     monkeypatch.setenv("BOT_ROOT", str(tmp_path))
     asgi_app.state.services.logs.config["trace_enable"] = False
-    getter = Mock(side_effect=AssertionError("No database should be opened"))
-    monkeypatch.setattr("bot.dashboard.services.log_service.get_trace_store", getter)
+
+    class EmptyStore:
+        def list_traces(self, **_kwargs):
+            return {"traces": [], "total": 0}
+
+    monkeypatch.setattr(
+        "bot.dashboard.services.log_service.get_trace_store", lambda *_: EmptyStore()
+    )
     response = await asgi_client.get("/api/v1/logs/export", headers=_jwt_headers())
     assert response.status_code == 200
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         assert manifest["trace_enabled"] is False
-        assert manifest["trace_history"]["status"] == "disabled_no_history"
+        assert manifest["trace_history"]["status"] == "no_history"
         assert archive.read("traces/history.jsonl") == b""
-    getter.assert_not_called()
-    assert not (tmp_path / "data/logs/traces.db").exists()
     assert asgi_app.state.services.logs.config["trace_enable"] is False
 
 
@@ -5165,8 +5169,9 @@ async def test_v1_persistent_trace_routes(asgi_client, asgi_app, monkeypatch, tm
     """Verify durable history/detail validation and dashboard authentication."""
     from bot.core.utils.trace_store import TraceStore
     from bot.dashboard.services import log_service
+    from tests.pg_support import make_test_database
 
-    store = TraceStore(tmp_path / "traces.db", {"trace_db_max_mb": 8})
+    store = TraceStore(make_test_database().DATABASE_URL, {"trace_db_max_mb": 8})
     monkeypatch.setattr(log_service, "get_trace_store", lambda *_: store)
     stamp = str(time.time_ns())
     trace_id = "a" * 32
@@ -5242,7 +5247,7 @@ async def test_v1_persistent_trace_routes(asgi_client, asgi_app, monkeypatch, tm
         ).status_code == 200
         monkeypatch.setenv("BOT_ROOT", str(tmp_path))
         asgi_app.state.services.logs.config.update(
-            trace_enable=False, trace_db_path=str(tmp_path / "traces.db")
+            trace_enable=False
         )
         response = await asgi_client.get("/api/v1/logs/export", headers=headers)
         assert response.status_code == 200

@@ -35,7 +35,7 @@ from bot.core.session_overrides import update_overrides
 from bot.core.utils.datetime_utils import to_utc_timestamp
 from bot.core.utils.session_lock import SessionLockManager
 
-# Allow SQLite's 30-second busy timeout to settle before cancelling a delete.
+# Allow in-flight storage work to settle before cancelling a delete.
 DELETION_TIMEOUT_SECONDS = 35
 
 

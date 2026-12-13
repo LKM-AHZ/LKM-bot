@@ -6,12 +6,12 @@ import pytest
 import pytest_asyncio
 
 from bot.core.db.po import PlatformMessageHistory
-from tests.pg_support import make_test_database
 from bot.life.migration.drill import (
     ROLLBACK_LIMIT_SECONDS,
     build_synthetic_source,
     run_drill,
 )
+from tests.pg_support import make_test_database
 
 UMO = "aiocqhttp:GroupMessage:9001"
 

@@ -56,7 +56,10 @@ if _ADMIN_URL:
     for _module in list(sys.modules.values()):
         if getattr(_module, "db_helper", None) is _previous_helper:
             _module.db_helper = _global_db
-    del _previous_helper, _module
+    _shared_preferences = getattr(bot.core, "sp", None)
+    if _shared_preferences is not None:
+        _shared_preferences.db_helper = _global_db
+    del _previous_helper, _module, _shared_preferences
 else:
     os.environ.setdefault(
         "LKM_BOT_DATABASE_URL",
@@ -370,6 +373,21 @@ def _require_pg() -> None:
             "PostgreSQL test database unavailable; set LKM_BOT_TEST_DATABASE_URL "
             "or LKM_TEST_PG_AUTOSTART=1"
         )
+
+
+@pytest.fixture(autouse=True)
+def _reset_db_singletons():
+    """Point process-wide DB singletons back at the shared test database."""
+    core = sys.modules.get("bot.core")
+    if core is not None and pg_support.available():
+        url = core.db_helper.DATABASE_URL
+        button_module = sys.modules.get("bot.core.platform.button_interaction")
+        if button_module is not None:
+            button_module._button_callback_registry.configure(url)
+        view_module = sys.modules.get("bot.core.message.interactive_ui")
+        if view_module is not None:
+            view_module.view_store.database_url = url
+    yield
 
 
 @pytest.fixture(autouse=True)

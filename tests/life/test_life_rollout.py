@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import HeartFlowConfig, LifeConfig
 from bot.life.heartflow.runtime import (
     ACTION_CONTINUE,
@@ -25,6 +24,7 @@ from bot.life.rollout.buckets import (
 )
 from bot.life.rollout.service import RolloutService
 from bot.life.rollout.store import TurnDecisionStore
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 OTHER = "aiocqhttp:GroupMessage:2"

@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from bot.core.db.po import PlatformMessageHistory
-from tests.pg_support import make_test_database
 from bot.core.platform_message_history_mgr import PlatformMessageHistoryManager
 from bot.dashboard.api.auth import AuthContext
 from bot.dashboard.api.chat import (
@@ -18,6 +17,7 @@ from bot.dashboard.api.chat import (
 from bot.dashboard.services.chat_service import (
     ChatService,
 )
+from tests.pg_support import make_test_database
 
 
 class FakeHistory:

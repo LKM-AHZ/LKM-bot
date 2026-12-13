@@ -23,8 +23,8 @@ cookie；票据是显式的、短期的、一次性的换取凭据，且面板�
 - **fail-closed**：票据无效 / 重放 / 未配公钥 → 503，面板不可登录；不存在任何密码登录
   或首启初始化入口，**不会**退化成一个可以绕过后台授权的手动登录。
 
-Shared Redis is mandatory for replicated PostgreSQL deployments. Standalone SQLite
-retains the local replay table when no Redis endpoint is configured.
+Shared Redis is mandatory when LKM_BOT_HA=true. Single-instance deployments
+keep the replay table in PostgreSQL without Redis.
 """
 
 from __future__ import annotations

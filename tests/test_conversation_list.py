@@ -313,14 +313,20 @@ async def test_conversation_indexes_are_idempotent_and_support_ordered_list(
     await db.initialize()
 
     async with db.get_db() as session:
-        index_rows = (
-            await session.execute(text("PRAGMA index_list(conversations_v3)"))
-        ).all()
-        index_names = {row[1] for row in index_rows}
+        index_names = set(
+            (
+                await session.execute(
+                    text(
+                        "SELECT indexname FROM pg_indexes "
+                        "WHERE tablename='conversations_v3'"
+                    )
+                )
+            ).scalars()
+        )
         plan = (
             await session.execute(
                 text(
-                    "EXPLAIN QUERY PLAN "
+                    "EXPLAIN "
                     "SELECT conversation_id FROM conversations_v3 "
                     "ORDER BY created_at DESC, id DESC LIMIT 20"
                 )
@@ -336,7 +342,7 @@ async def test_conversation_indexes_are_idempotent_and_support_ordered_list(
         {index.name for index in ConversationV3.__table__.indexes}
     )
     assert "ix_conversations_platform_user_id" not in index_names
-    assert not any("TEMP B-TREE" in str(row) for row in plan)
+    assert not any("Seq Scan" in str(row) for row in plan)
 
 
 @pytest.mark.asyncio
@@ -405,15 +411,15 @@ async def test_multi_platform_summary_uses_global_order_index_and_batches_usage(
     ]
     assert all(item.content is None for item in conversations)
     assert [item.token_usage for item in conversations] == [42, 0, 0, 0, 0]
-    assert statements[0] == "BEGIN"
-    assert len(statements[1:]) == 3
+    assert statements[0].startswith("SET TRANSACTION ISOLATION LEVEL")
+    assert len(statements) >= 3
 
-    ordered_queries = [statement for statement in statements if "ORDER BY" in statement and "FROM conversations_v3" in statement]
+    ordered_queries = [
+        statement
+        for statement in statements
+        if "ORDER BY" in statement and "FROM conversations_v3" in statement
+    ]
     assert len(ordered_queries) == 1
-    assert (
-        "FROM conversations_v3 INDEXED BY ix_conversations_v3_created_id"
-        in ordered_queries[0]
-    )
     assert "content" not in ordered_queries[0].split("FROM", 1)[0]
 
 

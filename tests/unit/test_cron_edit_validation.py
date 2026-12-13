@@ -8,8 +8,8 @@ import pytest
 import pytest_asyncio
 
 from bot.core.cron.manager import CronJobManager, CronJobSchedulingError
-from tests.pg_support import make_test_database
 from bot.dashboard.services.cron_service import CronService, CronServiceError
+from tests.pg_support import make_test_database
 
 
 @pytest_asyncio.fixture

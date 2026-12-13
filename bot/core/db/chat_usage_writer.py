@@ -1,4 +1,4 @@
-"""Batch chat request statistics without making model calls wait for SQLite."""
+"""Batch chat request statistics without making model calls wait for the database."""
 
 from __future__ import annotations
 

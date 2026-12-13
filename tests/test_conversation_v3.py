@@ -1,20 +1,12 @@
 """Behavioral checks for event storage, migration, and runner compatibility."""
 
 import asyncio
-import json
 
 import pytest
 from sqlalchemy import text
-from sqlmodel import select
 
 from bot.core.agent.conversation_events import ConversationEventWriter
 from bot.core.db.conversation import ConversationConflictError
-from bot.core.db.po import (
-    ConversationEvent,
-    ConversationV2,
-    ConversationV3,
-    PlatformMessageHistory,
-)
 from tests.pg_support import make_test_database
 
 
@@ -76,59 +68,21 @@ async def test_plugin_manager_entrypoint_isolates_explicit_conversations(databas
 
 
 @pytest.mark.asyncio
-async def test_migration_drops_old_table_and_preserves_checkpoint_links(tmp_path):
+async def test_legacy_sqlite_event_schema_is_rejected_on_pg_import():
+    """Imports must upgrade legacy event schemas before PostgreSQL."""
+    from bot.core.db.migration.migra_conversation_events import migrate_conversations
+
     db = make_test_database()
+    await db.initialize()
     async with db.engine.begin() as connection:
-        await connection.run_sync(ConversationV2.__table__.create)
-        await connection.execute(
-            text(
-                "CREATE TABLE platform_message_history (id INTEGER PRIMARY KEY, platform_id TEXT NOT NULL, user_id TEXT NOT NULL, sender_id TEXT, sender_name TEXT, content JSON NOT NULL, llm_checkpoint_id TEXT, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
-            )
-        )
-    history = [
-        {"role": "user", "content": "hello"},
-        {"role": "assistant", "content": "world"},
-        {"role": "_checkpoint", "content": {"id": "cp1"}},
-    ]
-    async with db.AsyncSessionLocal() as session:
-        session.add(
-            ConversationV2(
-                conversation_id="old",
-                platform_id="webchat",
-                user_id="webchat:FriendMessage:webchat!alice!session1",
-                content=history,
-                token_usage=123,
-            )
-        )
-        await session.execute(
-            text(
-                "INSERT INTO platform_message_history VALUES (1, 'webchat', 'session1', NULL, NULL, :content, 'cp1', '2026-01-01', '2026-01-01')"
-            ),
-            {"content": json.dumps({"type": "bot", "message": []})},
-        )
-        await session.commit()
-    await db.initialize()
-    await db.initialize()
-    restored = await db.get_conversation_by_id("old")
-    assert restored.content == history[:2]
-    assert restored.token_usage == 123
-    async with db.get_db() as session:
-        assert not (
-            await session.execute(
-                text("SELECT 1 FROM sqlite_master WHERE name='conversations'")
-            )
-        ).first()
-        record = await session.get(PlatformMessageHistory, 1)
-        event = (
-            await session.execute(
-                select(ConversationEvent).where(
-                    ConversationEvent.event_id == record.context_event_id
-                )
-            )
-        ).scalar_one()
-        assert event.payload["message"]["content"] == "world"
-        assert record.turn_id == event.payload["turn_id"]
-    await db.engine.dispose()
+        await connection.execute(text("CREATE TABLE conversations (id INTEGER)"))
+        await connection.execute(text("INSERT INTO conversations VALUES (1)"))
+    try:
+        async with db.AsyncSessionLocal() as session:
+            with pytest.raises(ValueError, match="Upgrade the legacy SQLite"):
+                await migrate_conversations(db.conversation_store, session=session)
+    finally:
+        await db.engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -171,39 +125,6 @@ async def test_webchat_edit_preserves_original_branch_and_side_thread(database):
     assert (
         await database.get_platform_message_history_by_id(user.id)
     ).is_active is False
-
-
-@pytest.mark.asyncio
-async def test_failed_migration_keeps_legacy_data_and_can_retry(tmp_path, monkeypatch):
-    db = make_test_database()
-    async with db.engine.begin() as connection:
-        await connection.run_sync(ConversationV2.__table__.create)
-    original = [{"role": "user", "content": "must survive"}]
-    async with db.AsyncSessionLocal() as session:
-        session.add(
-            ConversationV2(
-                conversation_id="old", platform_id="p", user_id="umo", content=original
-            )
-        )
-        await session.commit()
-    project = db.conversation_store.project
-
-    async def fail_verification(*args, **kwargs):
-        raise ValueError("injected verification failure")
-
-    monkeypatch.setattr(db.conversation_store, "project", fail_verification)
-    with pytest.raises(ValueError, match="injected"):
-        await db.initialize()
-    assert not db.inited
-    async with db.AsyncSessionLocal() as session:
-        old = (await session.execute(select(ConversationV2))).scalar_one()
-        assert old.content == original
-        assert not (await session.execute(select(ConversationV3))).first()
-        assert not (await session.execute(select(ConversationEvent))).first()
-    monkeypatch.setattr(db.conversation_store, "project", project)
-    await db.initialize()
-    assert (await db.get_conversation_by_id("old")).content == original
-    await db.engine.dispose()
 
 
 @pytest.mark.asyncio

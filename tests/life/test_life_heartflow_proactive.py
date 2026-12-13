@@ -8,10 +8,10 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import IdleConfig, LifeConfig
 from bot.life.heartflow.idle import TalkState
 from bot.life.heartflow.proactive import ProactiveService
+from tests.pg_support import make_test_database
 
 SESSION = "aiocqhttp:GroupMessage:1"
 NOON = datetime(2026, 1, 1, 12, 0).timestamp()

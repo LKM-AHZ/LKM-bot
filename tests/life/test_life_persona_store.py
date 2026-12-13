@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from tests.pg_support import make_test_database
 from bot.life.config import PersonaConfig
 from bot.life.persona.store import PersonaStore
+from tests.pg_support import make_test_database
 
 PERSONA = "persona-a"
 
