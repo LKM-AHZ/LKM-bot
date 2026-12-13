@@ -70,7 +70,7 @@ Saving configuration succeeds even when Local isolation is unavailable, includin
 - Saved permissions are not overwritten. After restoring isolation and restarting LKMBot, tools use the saved execution policy again.
 - The permission matrix preserves saved execution checkboxes and marks unavailable execution as **Inactive**. Hover over, focus, or select the **Inactive** badge to see the cause; the permission can still be unchecked. The LLM receives the explanation in rejected Shell, Python, and shell-session tool responses; it is not added to the system prompt. Missing dependencies, unsupported platforms, and startup failures have distinct messages; startup failures include the probe diagnostic.
 
-The permission matrix hides the network column when isolation is unavailable. The former isolation setup link in the bottom-left corner of the matrix has been removed; use the operating system and Docker instructions below instead.
+When isolation is unavailable, the permission matrix hides the network column. The former isolation setup link in the bottom-left corner of the matrix has been removed; use the operating system and Docker instructions below instead.
 
 For example, if an administrator saved workspace-only execution and bubblewrap is missing, the LLM receives this Shell tool response:
 

@@ -54,7 +54,7 @@ repo: https://github.com/your-name/repo      # Plugin repository URL
   # - example
 ```
 
-[Supported platform adapters](plugin-new.md#declare-supported-platforms-optional)
+[Supported platform adapters](plugin-new.md#declare-supported-platforms)
 
 [Recommended marketplace categories](plugin-new.md#recommended-marketplace-categories)
 

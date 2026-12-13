@@ -20,7 +20,7 @@ from .auth import AuthContext, ScopeDependency, require_scope
 router = APIRouter(tags=["Extension Components"])
 
 
-def get_service(request: Request) -> ToolsService:
+async def get_service(request: Request) -> ToolsService:
     return request.app.state.services.tools
 
 

@@ -7,6 +7,7 @@ import bot.api.message_components as Comp
 from bot.api.event import BotMessageEvent, filter
 from bot.api.message_components import Image, Json, Plain
 from bot.core import logger, star
+from bot.core.agent_input import matches_provider_wake_prefix
 from bot.core.message.message_event_result import MessageChain
 from bot.core.platform.message_type import MessageType
 from bot.core.provider.entities import LLMResponse, ProviderRequest
@@ -107,7 +108,14 @@ class Main(star.Star):
 
             messages_i18n = MESSAGES["zh-CN"]
 
-            should_reply = p_settings.get("empty_mention_waiting_need_reply", True)
+            provider_wake_prefix = cfg.get("provider_settings", {}).get(
+                "wake_prefix", ""
+            )
+            for prefix in wake_prefix:
+                provider_wake_prefix = provider_wake_prefix.removeprefix(prefix)
+            should_reply = p_settings.get(
+                "empty_mention_waiting_need_reply", True
+            ) and matches_provider_wake_prefix(event, provider_wake_prefix)
             prepare_group_context = (
                 should_reply
                 and self.group_chat_context is not None

@@ -54,7 +54,7 @@ repo: https://github.com/your-name/repo      # 插件仓库地址
   # - example
 ```
 
-[目前支持的平台适配器](plugin-new.md#声明支持平台-optional)
+[目前支持的平台适配器](plugin-new.md#声明支持平台)
 
 [推荐的插件市场分类](plugin-new.md#推荐的插件市场分类)
 

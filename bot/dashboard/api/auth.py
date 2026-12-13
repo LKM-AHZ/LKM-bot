@@ -223,7 +223,7 @@ def scope_to_permission(scope: str) -> str:
 
 def _local_dev_mode(request: Request) -> bool:
     """Allow uid-less sessions only for the standalone local panel."""
-    service = get_auth_service(request)
+    service = request.app.state.services.auth
     return auth_mode(service.config) == "local" and sso._load_sso_public_key() is None
 
 
@@ -255,7 +255,7 @@ async def dashboard_permissions(request: Request) -> dict[str, list[str]]:
     return {"permissions": await _current_permissions(request)}
 
 
-def get_auth_service(request: Request) -> AuthService:
+async def get_auth_service(request: Request) -> AuthService:
     return request.app.state.services.auth
 
 
@@ -322,13 +322,26 @@ def _set_trusted_device_cookie(
     response: Response,
     token: str,
 ) -> None:
+    secure = _use_secure_dashboard_jwt_cookie(request)
+    # Scope the trusted-device cookie to the login route: the browser must send
+    # it back on the next login (so trust actually skips TOTP), but it must not
+    # travel to unrelated /api endpoints. LKM only serves the v1 login route.
     response.set_cookie(
         TOTP_TRUSTED_DEVICE_COOKIE_NAME,
         token,
         max_age=TOTP_TRUSTED_DEVICE_MAX_AGE,
         httponly=True,
         samesite="strict",
-        secure=_use_secure_dashboard_jwt_cookie(request),
+        secure=secure,
+        path=dashboard_cookie_path("/api/v1/auth/login"),
+    )
+    # Expire the old prefix-scoped cookie so it cannot shadow the login-scoped
+    # one (a stale /api/v1/auth cookie would otherwise be sent alongside it).
+    response.delete_cookie(
+        TOTP_TRUSTED_DEVICE_COOKIE_NAME,
+        httponly=True,
+        samesite="strict",
+        secure=secure,
         path=dashboard_cookie_path("/api/v1/auth"),
     )
 
@@ -480,7 +493,7 @@ async def session(
     不校验密码、不延长信任：无有效会话由 ``require_dashboard_user`` 抛 401。
     返回体与 ``/auth/login`` 同形，密码升级类提示一律 false（SSO/水合不涉及面板密码强度）。
     """
-    service = get_auth_service(request)
+    service = await get_auth_service(request)
     user_id = None
     if raw_token := _extract_dashboard_jwt(request):
         try:

@@ -18,7 +18,7 @@ from .auth import AuthContext, require_scope
 router = APIRouter(tags=["Updates"])
 
 
-def get_service(request: Request) -> UpdateService:
+async def get_service(request: Request) -> UpdateService:
     return request.app.state.services.updates
 
 

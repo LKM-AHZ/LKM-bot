@@ -9,6 +9,8 @@ from fastapi.responses import JSONResponse, Response
 from hypercorn.asyncio import serve
 from hypercorn.config import Config as HyperConfig
 
+from bot.core import LogManager
+
 
 class WebhookRequest:
     def __init__(self, request: Request) -> None:
@@ -114,6 +116,7 @@ class FastAPIWebhookServer:
     ) -> None:
         config = HyperConfig()
         config.bind = [f"{host}:{port}"]
+        config.errorlog = LogManager.GetLogger("hypercorn.error")
         # FastAPI 实例是合法的 ASGI 应用，hypercorn 的 Framework 联合类型未涵盖
         await serve(cast(Any, self.app), config, shutdown_trigger=shutdown_trigger)
 

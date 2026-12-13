@@ -24,7 +24,7 @@ from .auth import AuthContext, ScopeDependency
 router = APIRouter(tags=["Conversations"])
 
 
-def get_service(request: Request) -> ConversationService:
+async def get_service(request: Request) -> ConversationService:
     return request.app.state.services.conversations
 
 

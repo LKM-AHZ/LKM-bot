@@ -23,7 +23,7 @@ from .auth import AuthContext, ScopeDependency
 router = APIRouter(tags=["Personas"])
 
 
-def get_service(request: Request) -> PersonaService:
+async def get_service(request: Request) -> PersonaService:
     return request.app.state.services.personas
 
 

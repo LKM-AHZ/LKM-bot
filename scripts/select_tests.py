@@ -1,13 +1,13 @@
 """Select impacted pytest files for a PR via static Python AST import analysis.
 
-Builds a reverse dependency graph across ``astrbot/`` and ``tests/`` using only
-the Python standard library. For ``astrbot/`` modules, only module-scope imports
+Builds a reverse dependency graph across ``bot/`` and ``tests/`` using only
+the Python standard library. For ``bot/`` modules, only module-scope imports
 (excluding ``TYPE_CHECKING`` blocks) are followed so lazy factory dispatchers
 like ``ProviderManager`` and ``PlatformManager`` do not collapse every provider
-or platform into a single cluster. For ``tests/``, all imports and ``astrbot.*``
+or platform into a single cluster. For ``tests/``, all imports and ``bot.*``
 patch/importlib string references are traced.
 
-Any uncertain change (shared test fixtures, non-Python assets under ``astrbot/``,
+Any uncertain change (shared test fixtures, non-Python assets under ``bot/``,
 deleted source modules, infra/config files, zero mapped tests for a changed
 source module, or high fan-out >= ``--max-ratio``) fails open to the full suite.
 """
@@ -22,7 +22,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Literal, TypedDict
 
-_STR_MODULE_RE = re.compile(r"^astrbot(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+$")
+_STR_MODULE_RE = re.compile(r"^bot(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+$")
 
 _IGNORED_TOP_LEVEL_GLOBS = (
     "README*.md",
@@ -203,7 +203,7 @@ def _extract_module_refs(
             if (
                 isinstance(node, ast.Constant)
                 and isinstance(node.value, str)
-                and node.value.startswith("astrbot.")
+                and node.value.startswith("bot.")
                 and _STR_MODULE_RE.match(node.value)
             ):
                 refs.add(node.value)
@@ -242,7 +242,7 @@ def select_tests(
         f"{p.rstrip('/')}/" for p in ignored_tests if p.rstrip("/")
     )
     all_py: list[str] = []
-    for base_dir in ("astrbot", "tests"):
+    for base_dir in ("bot", "tests"):
         root_dir = repo_root / base_dir
         if root_dir.is_dir():
             for p in sorted(root_dir.rglob("*.py")):
@@ -286,7 +286,7 @@ def select_tests(
         }
 
     # Fail open to full suite for shared infrastructure, non-Python assets, or deleted code.
-    changed_astrbot_py: list[str] = []
+    changed_bot_py: list[str] = []
     changed_test_py: list[str] = []
     cross_layer_selected: set[str] = set()
     for rel in relevant:
@@ -301,15 +301,15 @@ def select_tests(
             continue
         if Path(rel).name == "conftest.py" or rel.startswith("tests/fixtures/"):
             return _full(f"shared test fixture/config changed: {rel}")
-        if not (rel.startswith("astrbot/") or rel.startswith("tests/")):
+        if not (rel.startswith("bot/") or rel.startswith("tests/")):
             return _full(f"project/config/workflow file changed: {rel}")
         if not rel.endswith(".py"):
             return _full(f"non-Python asset changed: {rel}")
         exists = (repo_root / rel).is_file()
-        if rel.startswith("astrbot/"):
+        if rel.startswith("bot/"):
             if not exists:
                 return _full(f"deleted source module: {rel}")
-            changed_astrbot_py.append(rel)
+            changed_bot_py.append(rel)
         else:
             if not exists:
                 test_name = Path(rel).name
@@ -353,10 +353,10 @@ def select_tests(
     # Traverse reverse dependencies per changed source module so an unmapped
     # source file cannot hide behind another mapped file in the same PR.
     bfs_selected: set[str] = {f for f in changed_test_py if f in all_test_files}
-    for root_file in changed_astrbot_py + changed_test_py:
+    for root_file in changed_bot_py + changed_test_py:
         queue: deque[str] = deque([root_file])
         visited: set[str] = {root_file}
-        if root_file.startswith("astrbot/") and root_file.endswith("/__init__.py"):
+        if root_file.startswith("bot/") and root_file.endswith("/__init__.py"):
             pkg_prefix = root_file[: -len("__init__.py")]
             for sub in all_py:
                 if sub.startswith(pkg_prefix) and sub not in visited:
@@ -383,7 +383,7 @@ def select_tests(
                     visited.add(nxt)
                     queue.append(nxt)
 
-        if root_file.startswith("astrbot/") and not reached_tests:
+        if root_file.startswith("bot/") and not reached_tests:
             return _full(
                 f"no statically mapped tests found for changed module: {root_file}"
             )

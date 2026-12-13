@@ -227,7 +227,7 @@ async def _exchange_sso_ticket(request: Request) -> tuple[str, str] | None:
     # import 本模块），顶层反向 import dashboard 会构成循环。
     from bot.dashboard.api.auth import get_auth_service
 
-    service = get_auth_service(request)
+    service = await get_auth_service(request)
     username = str(payload.get("username") or service.config["dashboard"]["username"])
     user_id = payload.get("sub")
     return (

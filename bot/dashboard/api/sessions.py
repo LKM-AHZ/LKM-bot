@@ -21,7 +21,7 @@ from .auth import AuthContext, ScopeDependency
 router = APIRouter(tags=["Sessions"])
 
 
-def get_service(request: Request) -> SessionManagementService:
+async def get_service(request: Request) -> SessionManagementService:
     return request.app.state.services.sessions
 
 

@@ -27,7 +27,7 @@ from .multipart import multipart_parts, single_upload
 router = APIRouter(tags=["Skills"])
 
 
-def get_service(request: Request) -> SkillsService:
+async def get_service(request: Request) -> SkillsService:
     return request.app.state.services.skills
 
 

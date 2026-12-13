@@ -25,6 +25,7 @@ from bot.core.star.filter.regex import RegexFilter
 from bot.core.star.star import StarMetadata
 from bot.core.star.star_handler import EventType, star_handlers_registry
 from bot.core.star.star_manager import (
+    PluginDependencyError,
     PluginManager,
     PluginVersionUnsupportedError,
 )
@@ -1186,14 +1187,16 @@ class PluginService:
                     )
                     await self.refresh_plugin_install_source_after_update(name)
                     return {"name": name, "status": "ok", "message": "更新成功"}
-                except PluginServiceError as exc:
+                except (PluginServiceError, PluginDependencyError) as exc:
                     logger.error(
                         f"/api/plugin/update-all: Failed to update plugin {name}: {exc}",
                     )
                     return {
                         "name": name,
                         "status": "error",
-                        "message": exc.public_message,
+                        "message": exc.public_message
+                        if isinstance(exc, PluginServiceError)
+                        else str(exc),
                     }
                 except Exception:
                     logger.error(

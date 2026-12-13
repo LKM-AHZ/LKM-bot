@@ -19,7 +19,7 @@ from .auth import AuthContext, require_scope
 router = APIRouter(tags=["Extension Components"])
 
 
-def get_command_service(request: Request) -> CommandService:
+async def get_command_service(request: Request) -> CommandService:
     return request.app.state.services.commands
 
 

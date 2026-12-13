@@ -30,7 +30,7 @@ from .auth import AuthContext, ScopeDependency
 router = APIRouter(tags=["Chat"])
 
 
-def get_service(request: Request) -> ChatService:
+async def get_service(request: Request) -> ChatService:
     return request.app.state.services.chat
 
 

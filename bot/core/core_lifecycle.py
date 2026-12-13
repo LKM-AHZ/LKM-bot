@@ -434,7 +434,8 @@ class BotCoreLifecycle:
                 logger.info(
                     f"hook(on_bot_loaded) -> {star_map[handler.handler_module_path].name} - {handler.handler_name}",
                 )
-                await handler.handler()
+                with self.star_context.service._lifecycle():
+                    await handler.handler()
             except asyncio.CancelledError:
                 raise
             except BaseException:
@@ -473,6 +474,9 @@ class BotCoreLifecycle:
                 logger.warning(
                     f"插件 {plugin.name} 未被正常终止 {e!s}, 可能会导致资源泄露等问题。",
                 )
+
+        if isinstance(context, Context):
+            await context.service._drain_components()
 
         await self.provider_manager.terminate()
         await self.platform_manager.terminate()

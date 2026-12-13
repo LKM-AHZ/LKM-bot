@@ -20,7 +20,7 @@ from .auth import AuthContext, ScopeDependency
 router = APIRouter(tags=["Platforms"])
 
 
-def get_service(request: Request) -> PlatformService:
+async def get_service(request: Request) -> PlatformService:
     return request.app.state.services.platforms
 
 

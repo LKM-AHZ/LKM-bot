@@ -1,0 +1,120 @@
+documentation:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - 'docs/**'
+              - '**/*.md'
+      - head-branch:
+          - '^docs?[/-]'
+
+github_actions:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/workflows/**'
+          - '.github/*.yml'
+
+bug:
+  - head-branch:
+      - '^(fix|bugfix|hotfix)[/-]'
+      - '^codex/fix[-_]'
+
+enhancement:
+  - head-branch:
+      - '^(feat|feature|features)[/-]'
+
+codex:
+  - head-branch:
+      - '^codex/'
+
+area:webui:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/dashboard/**'
+
+area:core:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/core/**'
+          - 'bot/api/**'
+          - 'bot/cli/**'
+          - 'bot/*.py'
+          - 'main.py'
+
+area:provider:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/core/provider/**'
+          - 'bot/api/provider/**'
+          - 'bot/core/agent/**'
+          - 'bot/core/bot_agent_runtime/**'
+          - 'bot/core/bot_agent_context.py'
+          - 'bot/core/agent_*.py'
+          - 'bot/core/llm_error_messages.py'
+          - 'bot/dashboard/api/providers.py'
+          - 'bot/dashboard/api/agent_configs.py'
+          - 'bot/dashboard/services/agent_config_service.py'
+
+area:platform:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/core/platform/**'
+          - 'bot/api/platform/**'
+          - 'bot/core/message/**'
+          - 'bot/core/platform_message_history_mgr.py'
+          - 'bot/dashboard/api/platform.py'
+          - 'bot/dashboard/api/bots.py'
+          - 'bot/dashboard/services/platform_service.py'
+          - 'bot/dashboard/services/bot_cleanup_service.py'
+
+feature:plugin:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/core/star/**'
+          - 'bot/builtin_stars/**'
+          - 'bot/api/star/**'
+          - 'bot/dashboard/api/plugins.py'
+          - 'bot/dashboard/api/extensions.py'
+          - 'bot/dashboard/services/plugin_service.py'
+          - 'bot/dashboard/services/plugin_page_service.py'
+
+feature:knowledge-base:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/core/knowledge_base/**'
+          - 'bot/dashboard/api/knowledge_bases.py'
+          - 'bot/dashboard/services/knowledge_base_service.py'
+
+feature:persona:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/core/persona_mgr.py'
+          - 'bot/core/persona_error_reply.py'
+          - 'bot/dashboard/api/personas.py'
+          - 'bot/dashboard/services/persona_service.py'
+
+feature:updater:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/core/updater.py'
+          - 'bot/core/zip_updater.py'
+          - 'bot/core/process_restart.py'
+          - 'bot/dashboard/api/updates.py'
+          - 'bot/dashboard/services/update_service.py'
+
+feature:chatui:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/dashboard/api/chat.py'
+          - 'bot/dashboard/api/chat_projects.py'
+          - 'bot/dashboard/api/live_chat.py'
+          - 'bot/dashboard/services/chat_service.py'
+          - 'bot/dashboard/services/chatui_project_service.py'
+          - 'bot/dashboard/services/live_chat_service.py'
+          - 'bot/dashboard/services/conversation_service.py'
+          - 'bot/core/platform/sources/webchat/**'
+
+desktop:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'bot/core/desktop_runtime.py'
+          - 'bot/core/utils/desktop_core_lock.py'

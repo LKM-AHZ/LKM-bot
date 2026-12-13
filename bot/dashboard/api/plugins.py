@@ -6,11 +6,12 @@ from typing import Any
 
 import jwt
 from fastapi import APIRouter, Body, Depends, Query, Request
-from fastapi.responses import PlainTextResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 
 from bot.api.web import PluginRequest, bind_request_context
 from bot.core import logger
 from bot.core.log import LogManager
+from bot.core.star.star_manager import PluginDependencyError
 from bot.core.utils.async_utils import run_maybe_async
 from bot.core.utils.plugin_scope import plugin_id_for_callback, plugin_scope
 from bot.dashboard.asgi_runtime import (
@@ -97,19 +98,19 @@ async def require_plugin_view_token(request: Request) -> str:
     return username
 
 
-def get_service(request: Request) -> PluginService:
+async def get_service(request: Request) -> PluginService:
     return request.app.state.services.plugins
 
 
-def get_page_service(request: Request) -> PluginPageService:
+async def get_page_service(request: Request) -> PluginPageService:
     return request.app.state.services.plugin_pages
 
 
-def get_config_display_service(request: Request) -> ConfigDisplayService:
+async def get_config_display_service(request: Request) -> ConfigDisplayService:
     return request.app.state.services.config_display
 
 
-def get_config_file_service(request: Request) -> ConfigFileService:
+async def get_config_file_service(request: Request) -> ConfigFileService:
     return request.app.state.services.config_files
 
 
@@ -145,6 +146,8 @@ async def _run_service(operation, *, log_label: str | None = None):
         return _service_ok(result)
     except PluginServiceError as exc:
         return {"status": "error", "message": exc.public_message, "data": {}}
+    except PluginDependencyError as exc:
+        return {"status": "error", "message": str(exc), "data": {}}
     except Exception:
         if log_label:
             logger.error("%s failed", log_label, exc_info=True)
@@ -1056,6 +1059,34 @@ async def get_plugin_page(
         username=auth.username,
         plugin_id=plugin_id,
         view_name=view_name,
+    )
+
+
+@router.get(
+    "/plugins/{plugin_id}/views/{view_name}/icon/{token}", include_in_schema=False
+)
+def _get_plugin_view_icon(
+    plugin_id: str,
+    view_name: str,
+    token: str,
+    page_service: PluginPageService = Depends(get_page_service),
+):
+    try:
+        path, media_type = page_service.get_plugin_page_icon(
+            plugin_id, view_name, token
+        )
+    except PluginPageServiceError as exc:
+        return _plugin_page_error_response(exc.status_code, exc.public_message)
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "private, no-cache",
+            "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 

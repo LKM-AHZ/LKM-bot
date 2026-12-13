@@ -23,7 +23,7 @@ from .multipart import UploadFileAdapter
 router = APIRouter(tags=["Backups"])
 
 
-def get_service(request: Request) -> BackupService:
+async def get_service(request: Request) -> BackupService:
     return request.app.state.services.backups
 
 
