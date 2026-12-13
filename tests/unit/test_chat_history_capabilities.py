@@ -7,13 +7,13 @@ import pytest
 import pytest_asyncio
 
 from bot.core.db.po import ConversationEvent, ConversationV3
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.dashboard.services.chat_service import ChatService
 
 
 @pytest_asyncio.fixture
 async def service(tmp_path):
-    db = SQLiteDatabase(str(tmp_path / "capabilities.db"))
+    db = make_test_database()
     await db.initialize()
     async with db.get_db() as session:
         conv = ConversationV3(conversation_id="cid", umo="owner", platform_id="webchat")

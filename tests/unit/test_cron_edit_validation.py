@@ -8,14 +8,14 @@ import pytest
 import pytest_asyncio
 
 from bot.core.cron.manager import CronJobManager, CronJobSchedulingError
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.dashboard.services.cron_service import CronService, CronServiceError
 
 
 @pytest_asyncio.fixture
 async def cron_store(tmp_path):
     """Provide a real SQLite store and scheduler without external agent calls."""
-    db = SQLiteDatabase(str(tmp_path / "cron.db"))
+    db = make_test_database()
     await db.initialize()
     manager = CronJobManager(db)
     await manager.start(SimpleNamespace())

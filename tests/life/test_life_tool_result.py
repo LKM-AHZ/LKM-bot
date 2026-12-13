@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import LifeConfig, ToolResultConfig
 from bot.life.service import LifeService, set_life_service
 from bot.life.toolresult.condense import build_task, run_condense, should_condense
@@ -358,7 +358,7 @@ def _llm(text: str):
 
 @pytest_asyncio.fixture
 async def life_db(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     yield database
     await database.engine.dispose()

@@ -6,7 +6,6 @@ from bot import __version__
 from bot.core.bot_agent_runtime.computer.booters.cua_defaults import (
     CUA_DEFAULT_CONFIG,
 )
-from bot.core.utils.bot_path import get_bot_data_path
 
 from .agent import get_runtime_config_default
 
@@ -36,12 +35,7 @@ def get_local_permission_defaults() -> dict:
 
 VERSION = __version__
 
-DB_PATH = os.path.join(get_bot_data_path(), "data_v4.db")
-DATABASE_URL = os.environ.get("LKM_BOT_DATABASE_URL", "").strip() or f"sqlite+aiosqlite:///{DB_PATH}"
-if DATABASE_URL.startswith("postgresql"):
-    os.environ.setdefault("LKM_BOT_HA", "true")
-if os.environ.get("LKM_BOT_HA", "").lower() in {"1", "true"} and not DATABASE_URL.startswith("postgresql"):
-    raise ValueError("LKM_BOT_HA requires a PostgreSQL database URL")
+DATABASE_URL = os.environ.get("LKM_BOT_DATABASE_URL", "").strip()
 PERSONAL_WECHAT_CONFIG_METADATA = {
     "weixin_oc_base_url": {
         "description": "Base URL",
@@ -285,7 +279,6 @@ DEFAULT_CONFIG = {
     "log_file_max_mb": 20,
     "temp_dir_max_size": 1024,
     "trace_enable": False,
-    "trace_db_path": "logs/traces.db",
     "trace_db_max_mb": 80,
     "trace_retention_days": 7,
     "pip_install_arg": "",
@@ -3390,7 +3383,6 @@ CONFIG_METADATA_2 = {
             "log_file_max_mb": {"type": "int", "condition": {"log_file_enable": True}},
             "temp_dir_max_size": {"type": "int"},
             "trace_enable": {"type": "bool"},
-            "trace_db_path": {"type": "string"},
             "trace_db_max_mb": {"type": "int"},
             "trace_retention_days": {"type": "int"},
             "pip_install_arg": {
@@ -4986,15 +4978,10 @@ CONFIG_METADATA_3_SYSTEM = {
                         "type": "bool",
                         "hint": "追踪用户的每次指令和 AI 调用。",
                     },
-                    "trace_db_path": {
-                        "description": "追踪数据库路径",
-                        "type": "string",
-                        "hint": "相对路径以 data 目录为基准，例如 logs/traces.db；支持绝对路径。",
-                    },
                     "trace_db_max_mb": {
                         "description": "追踪数据库容量预算 (MB)",
                         "type": "int",
-                        "hint": "默认 80 MB，最小 32 MB，低于最小值时按 32 MB 生效。超出后自动清除旧数据。",
+                        "hint": "默认 80 MB，最小 32 MB，低于最小值时按 32 MB 生效。超出后自动清除旧数据（共享 PostgreSQL 中的 bot_trace schema）。",
                     },
                     "trace_retention_days": {
                         "description": "追踪保留天数",

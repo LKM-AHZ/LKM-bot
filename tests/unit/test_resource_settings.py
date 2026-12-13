@@ -6,7 +6,7 @@ from mcp.types import Tool
 
 from bot.core import resource_settings
 from bot.core.agent.mcp_client import MCPClient, MCPTool
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.core.resource_settings import ResourceRef, resolve_tools, tool_ref
 from bot.core.utils.shared_preferences import SharedPreferences
 
@@ -15,7 +15,7 @@ from bot.core.utils.shared_preferences import SharedPreferences
 async def test_migration_copies_rules_before_retiring_the_old_storage(
     tmp_path, monkeypatch
 ):
-    database = SQLiteDatabase(str(tmp_path / "data_v4.db"))
+    database = make_test_database()
     await database.initialize()
     preferences = SharedPreferences(database, json_storage_path=tmp_path / "old.json")
     monkeypatch.setattr(resource_settings, "sp", preferences)

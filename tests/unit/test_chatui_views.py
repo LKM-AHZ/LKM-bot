@@ -287,7 +287,7 @@ def views(tmp_path, monkeypatch, database):
         views=[spec],
     )
     monkeypatch.setitem(star_map, __name__, plugin)
-    store = ViewStore(Path(database.db_path))
+    store = ViewStore(database.DATABASE_URL)
     monkeypatch.setattr(core_views, "view_store", store)
     monkeypatch.setattr(webchat_adapter, "db_helper", database)
     monkeypatch.setattr(webchat_adapter, "view_store", store)
@@ -549,7 +549,7 @@ def test_persisted_actions_revision_and_replay(views):
     with pytest.raises(ViewError, match="already been accepted"):
         store.begin(record["id"], request)
     receipt = store.finish(record["id"], "click-1", {"selected": 1})
-    restored = ViewStore(store.path)
+    restored = ViewStore(store.database_url)
     assert restored.get(record["id"])["revision"] == 2
     assert restored.begin(record["id"], request) == receipt
     with pytest.raises(ViewError) as conflict:

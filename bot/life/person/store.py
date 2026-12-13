@@ -294,14 +294,15 @@ class PersonStore:
             return {"inserted": 0, "conflicts": conflicts}
         async with self.db.get_db() as session:
             result = await session.execute(
-                upsert(LifePersonFact, self.db.engine)
+                upsert(LifePersonFact)
                 .values(payload)
                 .on_conflict_do_nothing(
                     index_elements=["session_key", "person_id", "fact_hash"],
                 )
+                .returning(LifePersonFact.id)
             )
             await session.commit()
-            inserted = max(int(result.rowcount or 0), 0)  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
+            inserted = len(result.all())  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
         return {"inserted": inserted, "conflicts": conflicts}
 
     def _similar(self, left: set[str], right: set[str]) -> bool:

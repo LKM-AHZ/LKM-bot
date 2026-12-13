@@ -22,7 +22,7 @@ from bot.core.provider.provider import (
 from .chunking.base import BaseChunker
 from .chunking.markdown import MarkdownChunker
 from .chunking.recursive import RecursiveCharacterChunker
-from .kb_db_sqlite import KBSQLiteDatabase
+from .kb_db import KBDatabase
 from .models import KBDocument, KBMedia, KnowledgeBase
 from .parsers.url_parser import extract_text_from_url
 from .parsers.util import select_parser
@@ -130,7 +130,7 @@ class KBHelper:
 
     def __init__(
         self,
-        kb_db: KBSQLiteDatabase,
+        kb_db: KBDatabase,
         kb: KnowledgeBase,
         provider_manager: ProviderManager,
         kb_root_dir: str,

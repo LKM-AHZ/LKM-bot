@@ -1,8 +1,7 @@
 from .bot_config import *
-from .default import DB_PATH, DEFAULT_CONFIG, VERSION
+from .default import DEFAULT_CONFIG, VERSION
 
 __all__ = [
-    "DB_PATH",
     "DEFAULT_CONFIG",
     "VERSION",
     "BotConfig",

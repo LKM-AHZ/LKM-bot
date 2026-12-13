@@ -8,7 +8,7 @@ import time
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import JargonConfig
 from bot.life.jargon.learn import JargonLearner
 from bot.life.jargon.store import JargonStore
@@ -39,7 +39,7 @@ def _message(text: str, ts: int) -> dict:
 
 @pytest_asyncio.fixture
 async def store(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     jargon = JargonStore(database, JargonConfig(enabled=True))
     await jargon.ensure_schema()

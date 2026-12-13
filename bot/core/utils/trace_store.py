@@ -1,29 +1,71 @@
-"""Independent, bounded SQLite storage for local trace history."""
+"""Bounded trace history stored in the shared PostgreSQL database."""
 
 from __future__ import annotations
 
 import atexit
 import json
 import logging
-import sqlite3
+import socket
 import threading
 import time
 from collections.abc import Mapping
 from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from contextlib import closing
 from dataclasses import dataclass
-from pathlib import Path
 from queue import Empty, Full, Queue
 from typing import Any
 from weakref import WeakValueDictionary
 
-from bot.core.utils.bot_path import get_bot_data_path
+from sqlalchemy import text
+
+from bot.core.db.sync_store import sync_engine
 
 logger = logging.getLogger("bot")
 QUEUE_BYTES = 128 * 1024 * 1024
-MAX_WAL_BYTES = 4 * 1024 * 1024
 MAX_FRAME_BYTES = 2 * 1024 * 1024
+
+TRACE_SCHEMA = "bot_trace"
+TRACE_STORE_LOCK = 0x4C4B4D424F540003
+# Running traces from another replica are interrupted only after this silence.
+STALE_RUNNING_NS = 24 * 3600 * 10**9
+
+#: Idempotent schema statements; the Alembic revision imports the same tuple.
+TRACE_SCHEMA_DDL: tuple[str, ...] = (
+    f"CREATE SCHEMA IF NOT EXISTS {TRACE_SCHEMA}",
+    f"CREATE TABLE IF NOT EXISTS {TRACE_SCHEMA}.trace_meta(version INTEGER NOT NULL)",
+    f"INSERT INTO {TRACE_SCHEMA}.trace_meta SELECT 1 "
+    f"WHERE NOT EXISTS (SELECT 1 FROM {TRACE_SCHEMA}.trace_meta)",
+    f"""CREATE TABLE IF NOT EXISTS {TRACE_SCHEMA}.traces(
+        trace_id TEXT PRIMARY KEY, start_ns BIGINT NOT NULL,
+        updated_ns BIGINT NOT NULL, state TEXT NOT NULL,
+        has_errors INTEGER NOT NULL, has_models INTEGER NOT NULL,
+        has_plugins INTEGER NOT NULL, search TEXT NOT NULL,
+        data JSONB NOT NULL, size_bytes INTEGER NOT NULL,
+        root_span_id TEXT NOT NULL, instance_id TEXT NOT NULL)""",
+    f"CREATE INDEX IF NOT EXISTS traces_time ON {TRACE_SCHEMA}.traces(start_ns DESC, trace_id DESC)",
+    f"CREATE INDEX IF NOT EXISTS traces_errors ON {TRACE_SCHEMA}.traces(has_errors, start_ns DESC)",
+    f"CREATE INDEX IF NOT EXISTS traces_models ON {TRACE_SCHEMA}.traces(has_models, start_ns DESC)",
+    f"CREATE INDEX IF NOT EXISTS traces_plugins ON {TRACE_SCHEMA}.traces(has_plugins, start_ns DESC)",
+    f"CREATE INDEX IF NOT EXISTS traces_instance ON {TRACE_SCHEMA}.traces(instance_id, state)",
+    f"""CREATE TABLE IF NOT EXISTS {TRACE_SCHEMA}.spans(
+        span_id TEXT PRIMARY KEY,
+        trace_id TEXT NOT NULL REFERENCES {TRACE_SCHEMA}.traces(trace_id) ON DELETE CASCADE,
+        parent_span_id TEXT, data JSONB NOT NULL, size_bytes INTEGER NOT NULL)""",
+    f"CREATE INDEX IF NOT EXISTS spans_trace ON {TRACE_SCHEMA}.spans(trace_id)",
+    f"""CREATE TABLE IF NOT EXISTS {TRACE_SCHEMA}.events(
+        event_id TEXT PRIMARY KEY,
+        trace_id TEXT NOT NULL REFERENCES {TRACE_SCHEMA}.traces(trace_id) ON DELETE CASCADE,
+        span_id TEXT NOT NULL, time_ns BIGINT NOT NULL,
+        data JSONB NOT NULL, size_bytes INTEGER NOT NULL)""",
+    f"CREATE INDEX IF NOT EXISTS events_trace ON {TRACE_SCHEMA}.events(trace_id, time_ns)",
+)
+
+
+def _decoded(value: Any) -> dict:
+    """Return a JSON column value as a dict."""
+    if isinstance(value, (str, bytes, bytearray)):
+        return json.loads(value)
+    return dict(value or {})
 
 
 @dataclass
@@ -35,9 +77,13 @@ class _HistoryCleanup:
 class TraceStore:
     """Store span updates and events using one bounded background writer."""
 
-    def __init__(self, path: Path, config: Mapping[str, Any]) -> None:
-        self.path = path
+    def __init__(self, database_url: str, config: Mapping[str, Any]) -> None:
+        self.database_url = database_url
         self.config = config
+        self.engine = sync_engine(database_url)
+        # Host-scoped so a restart closes its own abandoned traces while
+        # replicas on other hosts stay untouched.
+        self.instance_id = socket.gethostname()
         self.queue: Queue = Queue()
         self._lock = threading.Lock()
         self._pending_bytes = 0
@@ -50,7 +96,7 @@ class TraceStore:
         self.last_error: str | None = None
         self._last_warning = 0.0
         self._thread = threading.Thread(
-            target=self._run, name="trace-sqlite", daemon=True
+            target=self._run, name="trace-pg", daemon=True
         )
         self._thread.start()
 
@@ -121,7 +167,7 @@ class TraceStore:
         return done.wait(timeout) and self.last_error is None
 
     def close(self) -> None:
-        """Drain the writer and close its SQLite connection."""
+        """Drain the writer and release it."""
         self._stop.set()
         self._thread.join(timeout=5)
         if self._thread.is_alive():
@@ -159,11 +205,11 @@ class TraceStore:
                 "Trace cleanup timed out; check storage status."
             ) from exc
 
-    def _interrupt_inactive(self, connection: sqlite3.Connection) -> None:
+    def _interrupt_inactive(self, connection) -> None:
         """Close orphaned records without interrupting live or queued traces.
 
         Args:
-            connection: Writer-owned connection.
+            connection: Writer-owned transaction.
         """
         with self._lock:
             protected = set(self._pending_traces)
@@ -172,211 +218,219 @@ class TraceStore:
                 for trace_id, owner in self._active_traces.items()
                 if not owner._finished
             )
-        # A temporary table avoids SQLite's parameter limit at high concurrency.
+        stale_before = time.time_ns() - STALE_RUNNING_NS
+        params = {
+            "instance": self.instance_id,
+            "stale": stale_before,
+            "protected": list(protected),
+        }
+        guard = (
+            "state='running' AND (instance_id=:instance OR updated_ns < :stale)"
+        )
+        if protected:
+            guard += " AND trace_id <> ALL(:protected)"
         connection.execute(
-            "CREATE TEMP TABLE IF NOT EXISTS protected_traces(trace_id TEXT PRIMARY KEY)"
+            text(
+                f"""UPDATE {TRACE_SCHEMA}.traces SET state='interrupted', has_errors=1,
+                data = data || jsonb_build_object('state','interrupted',
+                    'has_errors', true, 'end_time_unix_nano', updated_ns::text)
+                WHERE {guard}"""
+            ),
+            params,
         )
-        connection.execute("DELETE FROM protected_traces")
-        connection.executemany(
-            "INSERT INTO protected_traces VALUES (?)", ((item,) for item in protected)
+        connection.execute(
+            text(
+                f"""UPDATE {TRACE_SCHEMA}.spans SET data = data || jsonb_build_object(
+                    'end_time_unix_nano',
+                    (SELECT t.updated_ns::text FROM {TRACE_SCHEMA}.traces t
+                     WHERE t.trace_id = spans.trace_id),
+                    'status', jsonb_build_object(
+                        'code', 2,
+                        'message', 'Execution ended before persistence completed'))
+                WHERE trace_id IN (SELECT trace_id FROM {TRACE_SCHEMA}.traces
+                                   WHERE state='interrupted')
+                  AND (data->>'end_time_unix_nano') IS NULL"""
+            )
         )
-        connection.execute("""UPDATE traces SET state='interrupted', has_errors=1,
-            data=json_set(data, '$.state', 'interrupted', '$.has_errors', json('true'),
-                '$.end_time_unix_nano', CAST(updated_ns AS TEXT))
-            WHERE state='running' AND trace_id NOT IN (SELECT trace_id FROM protected_traces)""")
-        connection.execute("""UPDATE spans SET data=json_set(data,
-            '$.end_time_unix_nano', CAST((SELECT updated_ns FROM traces WHERE traces.trace_id=spans.trace_id) AS TEXT),
-            '$.status.code', 2, '$.status.message', 'Execution ended before persistence completed')
-            WHERE trace_id IN (SELECT trace_id FROM traces WHERE state='interrupted')
-                AND json_extract(data, '$.end_time_unix_nano') IS NULL""")
 
-    def _prune(self, connection: sqlite3.Connection, force: bool = False) -> None:
-        """Evict complete traces as units and reclaim reusable database pages.
+    def _prune(self, force: bool = False) -> None:
+        """Evict complete traces as units under one retry lock.
 
         Args:
-            connection: Writer-owned connection.
-            force: Whether to free additional space after a full-disk error.
+            force: Whether to free additional space after a write failure.
         """
-        self._interrupt_inactive(connection)
-        max_mb = self.config.get("trace_db_max_mb", 80)
-        max_mb = (
-            max(32, max_mb)
-            if isinstance(max_mb, int) and not isinstance(max_mb, bool) and max_mb > 0
-            else 80
-        )
-        days = self.config.get("trace_retention_days", 7)
-        days = (
-            days
-            if isinstance(days, int) and not isinstance(days, bool) and days > 0
-            else 7
-        )
-        connection.execute(
-            "DELETE FROM traces WHERE state != 'running' AND updated_ns < ?",
-            (time.time_ns() - days * 86400 * 10**9,),
-        )
-        logical = sum(
+        with self.engine.begin() as connection:
+            locked = connection.scalar(
+                text("SELECT pg_try_advisory_xact_lock(:key)"),
+                {"key": TRACE_STORE_LOCK},
+            )
+            if not locked:
+                return
+            self._interrupt_inactive(connection)
+            max_mb = self.config.get("trace_db_max_mb", 80)
+            max_mb = (
+                max(32, max_mb)
+                if isinstance(max_mb, int) and not isinstance(max_mb, bool) and max_mb > 0
+                else 80
+            )
+            days = self.config.get("trace_retention_days", 7)
+            days = (
+                days
+                if isinstance(days, int) and not isinstance(days, bool) and days > 0
+                else 7
+            )
             connection.execute(
-                f"SELECT COALESCE(SUM(size_bytes), 0) FROM {table}"
-            ).fetchone()[0]
+                text(
+                    f"DELETE FROM {TRACE_SCHEMA}.traces "
+                    "WHERE state != 'running' AND updated_ns < :cutoff"
+                ),
+                {"cutoff": time.time_ns() - days * 86400 * 10**9},
+            )
+            budget = max_mb * 1024 * 1024
+            logical = self._logical_bytes(connection)
+            if force or logical > budget * 0.75:
+                target = max(0, logical - max(budget // 4, logical - int(budget * 0.6)))
+                while logical > target:
+                    oldest = connection.execute(
+                        text(
+                            f"SELECT trace_id FROM {TRACE_SCHEMA}.traces "
+                            "WHERE state != 'running' ORDER BY start_ns, trace_id LIMIT 32"
+                        )
+                    ).scalars().all()
+                    if not oldest:
+                        break
+                    connection.execute(
+                        text(
+                            f"DELETE FROM {TRACE_SCHEMA}.traces "
+                            "WHERE trace_id = ANY(:ids)"
+                        ),
+                        {"ids": oldest},
+                    )
+                    logical = self._logical_bytes(connection)
+
+    def storage_bytes(self) -> int:
+        """Return the logical size of all trace rows."""
+        with self.engine.begin() as connection:
+            return self._logical_bytes(connection)
+
+    def _logical_bytes(self, connection) -> int:
+        return sum(
+            int(
+                connection.scalar(
+                    text(f"SELECT COALESCE(SUM(size_bytes), 0) FROM {TRACE_SCHEMA}.{table}")
+                )
+                or 0
+            )
             for table in ("traces", "spans", "events")
         )
-        physical = connection.execute("PRAGMA page_count").fetchone()[0] * 4096
-        free = connection.execute("PRAGMA freelist_count").fetchone()[0] * 4096
-        budget = max_mb * 1024 * 1024
-        if force or logical > budget * 0.75 or physical - free > budget * 0.85:
-            target = max(0, logical - max(budget // 4, logical - int(budget * 0.6)))
-            while logical > target:
-                oldest = connection.execute(
-                    "SELECT trace_id FROM traces WHERE state != 'running' ORDER BY start_ns, trace_id LIMIT 32"
-                ).fetchall()
-                if not oldest:
-                    break
-                connection.executemany("DELETE FROM traces WHERE trace_id = ?", oldest)
-                logical = sum(
-                    connection.execute(
-                        f"SELECT COALESCE(SUM(size_bytes), 0) FROM {table}"
-                    ).fetchone()[0]
-                    for table in ("traces", "spans", "events")
-                )
-        connection.commit()
-        connection.execute("PRAGMA incremental_vacuum(256)")
-        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        connection.execute(f"PRAGMA max_page_count={max(256, budget // 4096)}")
 
-    def _write(self, connection: sqlite3.Connection, batch: list[dict]) -> None:
+    def _write(self, connection, batch: list[dict]) -> None:
         """Upsert bounded snapshots in one transaction.
 
         Args:
-            connection: Writer-owned connection.
+            connection: Writer-owned transaction.
             batch: Snapshots to persist atomically.
         """
-        with connection:
-            for payload in batch:
-                summary = payload["trace"]
-                trace_id = summary["trace_id"]
-                data = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
-                attrs = summary["attributes"]
-                search = " ".join(
-                    str(attrs.get("bot." + key, ""))
-                    for key in ("umo", "sender_name", "message_outline", "plugins")
-                )
-                connection.execute(
-                    """INSERT INTO traces VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        for payload in batch:
+            summary = payload["trace"]
+            trace_id = summary["trace_id"]
+            data = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
+            attrs = summary["attributes"]
+            search = " ".join(
+                str(attrs.get("bot." + key, ""))
+                for key in ("umo", "sender_name", "message_outline", "plugins")
+            )
+            connection.execute(
+                text(
+                    f"""INSERT INTO {TRACE_SCHEMA}.traces(
+                        trace_id, start_ns, updated_ns, state, has_errors,
+                        has_models, has_plugins, search, data, size_bytes,
+                        root_span_id, instance_id)
+                    VALUES (:trace_id, :start_ns, :updated_ns, :state, :has_errors,
+                        :has_models, :has_plugins, :search, CAST(:data AS jsonb),
+                        :size_bytes, :root_span_id, :instance_id)
                     ON CONFLICT(trace_id) DO UPDATE SET
-                    updated_ns=excluded.updated_ns, state=excluded.state,
-                    has_errors=MAX(traces.has_errors, excluded.has_errors),
-                    has_models=MAX(traces.has_models, excluded.has_models),
-                    has_plugins=MAX(traces.has_plugins, excluded.has_plugins),
-                    search=excluded.search, data=excluded.data, size_bytes=excluded.size_bytes
+                        updated_ns=excluded.updated_ns, state=excluded.state,
+                        has_errors=GREATEST(traces.has_errors, excluded.has_errors),
+                        has_models=GREATEST(traces.has_models, excluded.has_models),
+                        has_plugins=GREATEST(traces.has_plugins, excluded.has_plugins),
+                        search=excluded.search, data=excluded.data,
+                        size_bytes=excluded.size_bytes,
+                        instance_id=excluded.instance_id
                     WHERE excluded.updated_ns >= traces.updated_ns
-                        AND (traces.state = 'running' OR excluded.state != 'running')""",
-                    (
-                        trace_id,
-                        int(summary["start_time_unix_nano"]),
-                        int(payload["time_unix_nano"]),
-                        summary["state"],
-                        summary["has_errors"],
-                        summary["has_models"],
-                        summary["has_plugins"],
-                        search,
-                        data,
-                        len(data.encode()),
-                        summary["root_span_id"],
+                        AND (traces.state = 'running' OR excluded.state != 'running')"""
+                ),
+                {
+                    "trace_id": trace_id,
+                    "start_ns": int(summary["start_time_unix_nano"]),
+                    "updated_ns": int(payload["time_unix_nano"]),
+                    "state": summary["state"],
+                    "has_errors": int(bool(summary["has_errors"])),
+                    "has_models": int(bool(summary["has_models"])),
+                    "has_plugins": int(bool(summary["has_plugins"])),
+                    "search": search,
+                    "data": data,
+                    "size_bytes": len(data.encode()),
+                    "root_span_id": summary["root_span_id"],
+                    "instance_id": self.instance_id,
+                },
+            )
+            if "span" in payload:
+                span = payload["span"]
+                data = json.dumps(span, ensure_ascii=False, separators=(",", ":"))
+                connection.execute(
+                    text(
+                        f"""INSERT INTO {TRACE_SCHEMA}.spans
+                        (span_id, trace_id, parent_span_id, data, size_bytes)
+                        VALUES (:span_id, :trace_id, :parent_span_id,
+                            CAST(:data AS jsonb), :size_bytes)
+                        ON CONFLICT(span_id) DO UPDATE SET
+                            data=excluded.data, size_bytes=excluded.size_bytes
+                        WHERE (spans.data->>'end_time_unix_nano') IS NULL
+                            OR (excluded.data->>'end_time_unix_nano') IS NOT NULL"""
                     ),
+                    {
+                        "span_id": span["span_id"],
+                        "trace_id": trace_id,
+                        "parent_span_id": span["parent_span_id"],
+                        "data": data,
+                        "size_bytes": len(data.encode()),
+                    },
                 )
-                if "span" in payload:
-                    span = payload["span"]
-                    data = json.dumps(span, ensure_ascii=False, separators=(",", ":"))
-                    connection.execute(
-                        """INSERT INTO spans VALUES (?, ?, ?, ?, ?)
-                        ON CONFLICT(span_id) DO UPDATE SET data=excluded.data, size_bytes=excluded.size_bytes
-                        WHERE json_extract(spans.data, '$.end_time_unix_nano') IS NULL
-                            OR json_extract(excluded.data, '$.end_time_unix_nano') IS NOT NULL""",
-                        (
-                            span["span_id"],
-                            trace_id,
-                            span["parent_span_id"],
-                            data,
-                            len(data.encode()),
-                        ),
-                    )
-                if "event" in payload:
-                    event = payload["event"]
-                    data = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
-                    connection.execute(
-                        "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?)",
-                        (
-                            event["event_id"],
-                            trace_id,
-                            event["span_id"],
-                            int(event["time_unix_nano"]),
-                            data,
-                            len(data.encode()),
-                        ),
-                    )
+            if "event" in payload:
+                event = payload["event"]
+                data = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
+                connection.execute(
+                    text(
+                        f"""INSERT INTO {TRACE_SCHEMA}.events
+                        (event_id, trace_id, span_id, time_ns, data, size_bytes)
+                        VALUES (:event_id, :trace_id, :span_id, :time_ns,
+                            CAST(:data AS jsonb), :size_bytes)
+                        ON CONFLICT(event_id) DO NOTHING"""
+                    ),
+                    {
+                        "event_id": event["event_id"],
+                        "trace_id": trace_id,
+                        "span_id": event["span_id"],
+                        "time_ns": int(event["time_unix_nano"]),
+                        "data": data,
+                        "size_bytes": len(data.encode()),
+                    },
+                )
 
     def _run(self) -> None:
-        """Own the connection, batch writes, and perform bounded retention."""
-        connection = None
+        """Own the database connection, batch writes, and bounded retention."""
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            connection = sqlite3.connect(self.path, timeout=1)
-            tables = {
-                row[0]
-                for row in connection.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table'"
+            with self.engine.begin() as connection:
+                for statement in TRACE_SCHEMA_DDL:
+                    connection.execute(text(statement))
+                version = connection.scalar(
+                    text(f"SELECT version FROM {TRACE_SCHEMA}.trace_meta")
                 )
-            }
-            if tables and "trace_meta" not in tables:
-                raise ValueError(
-                    "Trace path contains a different database; choose a separate path."
-                )
-            application_id = connection.execute("PRAGMA application_id").fetchone()[0]
-            if application_id not in (0, 0x41535452):
-                raise ValueError("Trace path belongs to a different application.")
-            if "trace_meta" in tables:
-                if (
-                    connection.execute("SELECT version FROM trace_meta").fetchone()[0]
-                    != 1
-                ):
+                if version != 1:
                     raise ValueError("Unsupported trace database schema version.")
-            connection.execute("PRAGMA application_id=1095980114")
-            connection.execute("PRAGMA page_size=4096")
-            connection.execute("PRAGMA auto_vacuum=INCREMENTAL")
-            connection.execute("PRAGMA foreign_keys=ON")
-            connection.execute("PRAGMA journal_mode=WAL")
-            connection.execute("PRAGMA journal_size_limit=4194304")
-            connection.execute("PRAGMA wal_autocheckpoint=128")
-            connection.executescript("""
-                CREATE TABLE IF NOT EXISTS trace_meta(version INTEGER NOT NULL);
-                INSERT INTO trace_meta SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM trace_meta);
-                CREATE TABLE IF NOT EXISTS traces(
-                    trace_id TEXT PRIMARY KEY, start_ns INTEGER NOT NULL,
-                    updated_ns INTEGER NOT NULL, state TEXT NOT NULL,
-                    has_errors INTEGER NOT NULL, has_models INTEGER NOT NULL,
-                    has_plugins INTEGER NOT NULL, search TEXT NOT NULL,
-                    data TEXT NOT NULL, size_bytes INTEGER NOT NULL,
-                    root_span_id TEXT NOT NULL);
-                CREATE INDEX IF NOT EXISTS traces_time ON traces(start_ns DESC, trace_id DESC);
-                CREATE INDEX IF NOT EXISTS traces_errors ON traces(has_errors, start_ns DESC);
-                CREATE INDEX IF NOT EXISTS traces_models ON traces(has_models, start_ns DESC);
-                CREATE INDEX IF NOT EXISTS traces_plugins ON traces(has_plugins, start_ns DESC);
-                CREATE TABLE IF NOT EXISTS spans(
-                    span_id TEXT PRIMARY KEY, trace_id TEXT NOT NULL REFERENCES traces(trace_id) ON DELETE CASCADE,
-                    parent_span_id TEXT, data TEXT NOT NULL, size_bytes INTEGER NOT NULL);
-                CREATE INDEX IF NOT EXISTS spans_trace ON spans(trace_id);
-                CREATE TABLE IF NOT EXISTS events(
-                    event_id TEXT PRIMARY KEY, trace_id TEXT NOT NULL REFERENCES traces(trace_id) ON DELETE CASCADE,
-                    span_id TEXT NOT NULL, time_ns INTEGER NOT NULL,
-                    data TEXT NOT NULL, size_bytes INTEGER NOT NULL);
-                CREATE INDEX IF NOT EXISTS events_trace ON events(trace_id, time_ns);
-            """)
-            if connection.execute("SELECT version FROM trace_meta").fetchone()[0] != 1:
-                raise ValueError("Unsupported trace database schema version.")
-            # A process restart cannot resume spans from a previous process.
-            self._interrupt_inactive(connection)
-            connection.commit()
-            self._prune(connection)
+                self._interrupt_inactive(connection)
+            self._prune()
             self._ready.set()
             last_prune = time.monotonic()
             while not self._stop.is_set() or not self.queue.empty():
@@ -384,7 +438,7 @@ class TraceStore:
                     first = self.queue.get(timeout=0.1)
                 except Empty:
                     if time.monotonic() - last_prune >= 60:
-                        self._prune(connection)
+                        self._prune()
                         last_prune = time.monotonic()
                     continue
                 items = [first]
@@ -399,20 +453,7 @@ class TraceStore:
                 batch = [json.loads(item) for item, _ in items if isinstance(item, str)]
                 written = False
                 try:
-                    wal = Path(str(self.path) + "-wal")
-                    if wal.exists() and wal.stat().st_size > MAX_WAL_BYTES:
-                        self._prune(connection)
-                        if wal.exists() and wal.stat().st_size > MAX_WAL_BYTES:
-                            raise sqlite3.OperationalError(
-                                "Trace WAL cannot checkpoint within its capacity budget."
-                            )
-                    try:
-                        self._write(connection, batch)
-                    except sqlite3.OperationalError as exc:
-                        # A lock or I/O error must not trigger early eviction.
-                        if "database or disk is full" not in str(exc).lower():
-                            raise
-                        self._prune(connection, force=True)
+                    with self.engine.begin() as connection:
                         self._write(connection, batch)
                     written = True
                     # All frames in this batch have committed. Later queued frames
@@ -426,25 +467,32 @@ class TraceStore:
                     if batch:
                         self.last_error = None
                     if time.monotonic() - last_prune >= 10:
-                        self._prune(connection)
+                        self._prune()
                         last_prune = time.monotonic()
                     command = items[-1][0]
                     if (
                         isinstance(command, _HistoryCleanup)
                         and command.future.set_running_or_notify_cancel()
                     ):
-                        with connection:
+                        with self.engine.begin() as connection:
                             self._interrupt_inactive(connection)
-                            query = "DELETE FROM traces WHERE state != 'running'"
-                            parameters = ()
+                            query = (
+                                f"DELETE FROM {TRACE_SCHEMA}.traces "
+                                "WHERE state != 'running'"
+                            )
+                            parameters: dict[str, Any] = {}
                             if command.platform_id is not None:
                                 prefix = command.platform_id + ":"
-                                query += " AND substr(json_extract(data, '$.attributes.\"bot.umo\"'), 1, ?) = ?"
-                                parameters = (len(prefix), prefix)
-                            removed = connection.execute(query, parameters).rowcount
-                        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                        connection.execute("VACUUM")
-                        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                                query += (
+                                    " AND left(data->'attributes'->>'bot.umo', :length)"
+                                    " = :prefix"
+                                )
+                                parameters = {
+                                    "length": len(prefix),
+                                    "prefix": prefix,
+                                }
+                            result = connection.execute(text(query), parameters)
+                            removed = int(result.rowcount or 0)
                         self.last_error = None
                         command.future.set_result({"removed_traces": removed})
                 except Exception as exc:
@@ -492,8 +540,6 @@ class TraceStore:
                 self.queue.task_done()
         finally:
             self._ready.set()
-            if connection is not None:
-                connection.close()
 
     def list_traces(
         self,
@@ -533,13 +579,13 @@ class TraceStore:
         limit = min(100, max(1, limit))
         if page < 1 or (cursor and page != 1):
             raise ValueError("Invalid trace page.")
-        conditions, values = [], []
+        conditions, params = [], {}
         if start_time is not None:
-            conditions.append("start_ns >= ?")
-            values.append(start_time * 1_000_000_000)
+            conditions.append("start_ns >= :start_ns")
+            params["start_ns"] = start_time * 1_000_000_000
         if end_time is not None:
-            conditions.append("start_ns <= ?")
-            values.append(end_time * 1_000_000_000)
+            conditions.append("start_ns <= :end_ns")
+            params["end_ns"] = end_time * 1_000_000_000
         for key, enabled in (
             ("has_errors", errors),
             ("has_models", models),
@@ -548,8 +594,8 @@ class TraceStore:
             if enabled:
                 conditions.append(key + "=1")
         if query:
-            conditions.append("search LIKE ? ESCAPE '\\'")
-            values.append(
+            conditions.append("search LIKE :query ESCAPE '\\'")
+            params["query"] = (
                 "%"
                 + query[:256]
                 .replace("\\", "\\\\")
@@ -558,11 +604,14 @@ class TraceStore:
                 + "%"
             )
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
-        with closing(sqlite3.connect(self.path, timeout=1)) as connection:
-            connection.execute("BEGIN")
-            total = connection.execute(
-                "SELECT COUNT(*) FROM traces" + where, values
-            ).fetchone()[0]
+        with self.engine.begin() as connection:
+            total = int(
+                connection.scalar(
+                    text(f"SELECT COUNT(*) FROM {TRACE_SCHEMA}.traces" + where),
+                    params,
+                )
+                or 0
+            )
             page = min(page, max(1, (total + limit - 1) // limit))
             if cursor:
                 stamp, trace_id = cursor.split(":", 1)
@@ -570,19 +619,29 @@ class TraceStore:
                     c not in "0123456789abcdef" for c in trace_id
                 ):
                     raise ValueError("Invalid trace cursor.")
-                conditions.append("(start_ns < ? OR (start_ns = ? AND trace_id < ?))")
-                values.extend((int(stamp), int(stamp), trace_id))
+                conditions.append(
+                    "(start_ns < :stamp OR (start_ns = :stamp AND trace_id < :trace_id))"
+                )
+                params.update(
+                    stamp=int(stamp), trace_id=trace_id, limit=limit + 1,
+                    offset=(page - 1) * limit,
+                )
+            else:
+                params.update(limit=limit + 1, offset=(page - 1) * limit)
             where = " WHERE " + " AND ".join(conditions) if conditions else ""
             rows = connection.execute(
-                "SELECT data, state, has_errors, has_models, has_plugins, "
-                "start_ns, trace_id FROM traces"
-                + where
-                + " ORDER BY start_ns DESC, trace_id DESC LIMIT ? OFFSET ?",
-                [*values, limit + 1, (page - 1) * limit],
-            ).fetchall()
+                text(
+                    f"SELECT data, state, has_errors, has_models, has_plugins, "
+                    f"start_ns, trace_id FROM {TRACE_SCHEMA}.traces"
+                    + where
+                    + " ORDER BY start_ns DESC, trace_id DESC "
+                    "LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            ).all()
             summaries = []
             for data, state, has_errors, has_models, has_plugins, *_ in rows[:limit]:
-                summary = json.loads(data)
+                summary = _decoded(data)
                 # The indexed columns are authoritative for filtering and display.
                 summary.update(
                     state=state,
@@ -599,13 +658,15 @@ class TraceStore:
                 if "has_commands" not in summary
             }
             if legacy:
-                placeholders = ",".join("?" for _ in legacy)
                 for trace_id, data in connection.execute(
-                    f"SELECT trace_id, data FROM spans WHERE trace_id IN ({placeholders})",
-                    list(legacy),
+                    text(
+                        f"SELECT trace_id, data FROM {TRACE_SCHEMA}.spans "
+                        "WHERE trace_id = ANY(:ids)"
+                    ),
+                    {"ids": list(legacy)},
                 ):
                     if (
-                        json.loads(data)
+                        _decoded(data)
                         .get("attributes", {})
                         .get("bot.handler_category")
                         == "command"
@@ -637,27 +698,34 @@ class TraceStore:
         """
         if not self._ready.wait(5) or self._failed:
             raise RuntimeError(self.last_error or "Trace database is not ready.")
-        connection = sqlite3.connect(self.path, timeout=1)
-        try:
-            connection.execute("BEGIN")
+        with self.engine.begin() as connection:
             row = connection.execute(
-                "SELECT data, state, has_errors, has_models, has_plugins "
-                "FROM traces WHERE trace_id=?",
-                (trace_id,),
-            ).fetchone()
+                text(
+                    f"SELECT data, state, has_errors, has_models, has_plugins "
+                    f"FROM {TRACE_SCHEMA}.traces WHERE trace_id=:trace_id"
+                ),
+                {"trace_id": trace_id},
+            ).first()
             if not row:
                 return None
             spans = [
-                json.loads(item[0])
+                _decoded(item[0])
                 for item in connection.execute(
-                    "SELECT data FROM spans WHERE trace_id=? LIMIT 128", (trace_id,)
+                    text(
+                        f"SELECT data FROM {TRACE_SCHEMA}.spans "
+                        "WHERE trace_id=:trace_id LIMIT 128"
+                    ),
+                    {"trace_id": trace_id},
                 )
             ]
             events = [
-                json.loads(item[0])
+                _decoded(item[0])
                 for item in connection.execute(
-                    "SELECT data FROM events WHERE trace_id=? ORDER BY time_ns, event_id LIMIT 256",
-                    (trace_id,),
+                    text(
+                        f"SELECT data FROM {TRACE_SCHEMA}.events "
+                        "WHERE trace_id=:trace_id ORDER BY time_ns, event_id LIMIT 256"
+                    ),
+                    {"trace_id": trace_id},
                 )
             ]
             by_id = {span["span_id"]: span for span in spans}
@@ -665,7 +733,7 @@ class TraceStore:
                 owner = by_id.get(event["span_id"])
                 if owner is not None:
                     owner.setdefault("events", []).append(event)
-            summary = json.loads(row[0])
+            summary = _decoded(row[0])
             summary.update(
                 state=row[1],
                 has_errors=bool(row[2]),
@@ -673,8 +741,6 @@ class TraceStore:
                 has_plugins=bool(row[4]),
             )
             return {"trace": summary, "spans": spans}
-        finally:
-            connection.close()
 
 
 _store: TraceStore | None = None
@@ -688,7 +754,7 @@ def get_trace_store(config: Mapping[str, Any] | None = None) -> TraceStore:
         config: Global configuration, or None to resolve it lazily.
 
     Returns:
-        The local trace store.
+        The shared trace store.
     """
     global _store
     with _store_lock:
@@ -697,12 +763,9 @@ def get_trace_store(config: Mapping[str, Any] | None = None) -> TraceStore:
                 from bot.core import bot_config
 
                 config = bot_config
-            import os
+            from bot.core.config.default import DATABASE_URL
 
-            path = Path(os.environ.get("LKM_BOT_TRACE_DB_PATH") or config.get("trace_db_path") or "logs/traces.db")
-            if not path.is_absolute():
-                path = Path(get_bot_data_path()) / path
-            _store = TraceStore(path.resolve(), config)
+            _store = TraceStore(DATABASE_URL, config)
             atexit.register(_store.close)
         return _store
 

@@ -8,23 +8,31 @@ Each message keeps the stored role, sender, parts and timestamp so the replay
 tools can reconstruct decision points (speak / stay silent) later.
 
 Example:
-    python scripts/life/collect_replay.py --db data/data_v4.db --out data/life/replay
+    LKM_BOT_DATABASE_URL=postgresql+psycopg://... \\
+        python scripts/life/collect_replay.py --out data/life/replay
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import sqlite3
+import os
 import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
 
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", default="data/data_v4.db", help="Path to data_v4.db")
+    parser.add_argument(
+        "--database-url",
+        default=os.environ.get("LKM_BOT_DATABASE_URL", ""),
+        help="PostgreSQL URL (defaults to LKM_BOT_DATABASE_URL)",
+    )
     parser.add_argument(
         "--out",
         default="data/life/replay",
@@ -43,37 +51,56 @@ def main() -> int:
         Process exit code.
     """
     args = _parse_args()
-    db_path = Path(args.db)
-    if not db_path.exists():
-        print(f"database not found: {db_path}", file=sys.stderr)
+    if not args.database_url:
+        print(
+            "LKM_BOT_DATABASE_URL (or --database-url) is required",
+            file=sys.stderr,
+        )
         return 1
 
-    connection = sqlite3.connect(db_path)
-    connection.row_factory = sqlite3.Row
+    engine = create_engine(
+        make_url(args.database_url).set(drivername="postgresql+psycopg"),
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": 5},
+    )
     try:
-        rows = connection.execute(
-            """
-            SELECT platform_id, user_id, sender_id, sender_name, content, created_at
-            FROM platform_message_history
-            ORDER BY user_id, id
-            """,
-        ).fetchall()
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    """
+                    SELECT platform_id, user_id, sender_id, sender_name,
+                           content, created_at
+                    FROM platform_message_history
+                    ORDER BY user_id, id
+                    """
+                )
+            ).mappings()
+            records = list(rows)
     finally:
-        connection.close()
+        engine.dispose()
 
     grouped: dict[tuple[str, str], list[dict]] = defaultdict(list)
-    for row in rows:
-        try:
-            content = json.loads(row["content"]) if row["content"] else {}
-        except (TypeError, json.JSONDecodeError):
+    for row in records:
+        content = row["content"]
+        if isinstance(content, (str, bytes, bytearray)):
+            try:
+                content = json.loads(content)
+            except (TypeError, json.JSONDecodeError):
+                continue
+        if not isinstance(content, dict):
             continue
+        created_at = row["created_at"]
         grouped[(row["platform_id"], row["user_id"])].append(
             {
                 "role": str(content.get("type", "")),
                 "sender_id": row["sender_id"],
                 "sender_name": row["sender_name"],
                 "parts": content.get("message", []),
-                "created_at": row["created_at"],
+                "created_at": (
+                    created_at.isoformat()
+                    if hasattr(created_at, "isoformat")
+                    else created_at
+                ),
             },
         )
 

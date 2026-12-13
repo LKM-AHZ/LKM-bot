@@ -147,16 +147,17 @@ def test_nested_event_scopes_do_not_finish_early(event, frames):
     )
 
 
-def test_event_completion_reaches_sqlite(event, frames, tmp_path, monkeypatch):
+def test_event_completion_reaches_postgres(event, frames, monkeypatch):
     """Persist completion only after the event scope, not after its response.
 
     Args:
         event: Message event to execute.
         frames: Initial captured trace snapshots.
-        tmp_path: Temporary database directory.
         monkeypatch: Pytest patch manager.
     """
-    store = TraceStore(tmp_path / "traces.db", {})
+    from tests.pg_support import make_test_database
+
+    store = TraceStore(make_test_database().DATABASE_URL, {})
     monkeypatch.setattr(trace_module, "get_trace_store", lambda *_: store)
     try:
         for frame in frames:

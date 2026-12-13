@@ -1,4 +1,3 @@
-from pathlib import Path
 
 from sqlalchemy.exc import IntegrityError  # type: ignore
 
@@ -9,7 +8,7 @@ from bot.core.utils.bot_path import get_bot_knowledge_base_path
 
 # from .chunking.fixed_size import FixedSizeChunker
 from .chunking.recursive import RecursiveCharacterChunker
-from .kb_db_sqlite import KBSQLiteDatabase
+from .kb_db import KBDatabase
 from .kb_helper import KBHelper
 from .models import KBDocument, KnowledgeBase
 from .retrieval.manager import RetrievalManager, RetrievalResult
@@ -17,20 +16,18 @@ from .retrieval.rank_fusion import RankFusion
 from .retrieval.sparse_retriever import SparseRetriever
 
 FILES_PATH = get_bot_knowledge_base_path()
-DB_PATH = Path(FILES_PATH) / "kb.db"
 """Knowledge Base storage root directory"""
 CHUNKER = RecursiveCharacterChunker()
 
 
 class KnowledgeBaseManager:
-    kb_db: KBSQLiteDatabase
+    kb_db: KBDatabase
     retrieval_manager: RetrievalManager
 
     def __init__(
         self,
         provider_manager: ProviderManager,
     ) -> None:
-        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         self.provider_manager = provider_manager
         self._session_deleted_callback_registered = False
 
@@ -59,10 +56,10 @@ class KnowledgeBaseManager:
             logger.error(f"知识库模块初始化失败: {e}", exc_info=True)
 
     async def _init_kb_database(self) -> None:
-        self.kb_db = KBSQLiteDatabase(DB_PATH.as_posix())
+        self.kb_db = KBDatabase(FILES_PATH)
         await self.kb_db.initialize()
         await self.kb_db.migrate_to_v1()
-        logger.info(f"KnowledgeBase database initialized: {DB_PATH}")
+        logger.info(f"KnowledgeBase database initialized: {FILES_PATH}")
 
     async def load_kbs(self) -> None:
         """加载所有知识库实例"""

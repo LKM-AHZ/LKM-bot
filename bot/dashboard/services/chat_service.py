@@ -4,7 +4,6 @@ import asyncio
 import json
 import os
 import re
-import sqlite3
 import uuid
 from collections.abc import AsyncGenerator
 from copy import deepcopy
@@ -1190,7 +1189,7 @@ class ChatService:
                         session_id=run.session_id,
                         history_platform_id=run.platform_history_id,
                     )
-                except (sqlite3.Error, OSError) as exc:
+                except OSError as exc:
                     logger.warning(
                         "Could not bind ChatUI view %s to history message %s: %s",
                         view_id,

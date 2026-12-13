@@ -11,15 +11,14 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 import pytest_asyncio
 
-from bot.core.knowledge_base.kb_db_sqlite import KBSQLiteDatabase
+from bot.core.knowledge_base.kb_db import KBDatabase
 from bot.core.knowledge_base.models import KBDocument, KBMedia, KnowledgeBase
 
 
 @pytest_asyncio.fixture
-async def kb_db(tmp_path):
-    """Create a real KBSQLiteDatabase backed by a temporary file."""
-    db_path = str(tmp_path / "test_kb.db")
-    db = KBSQLiteDatabase(db_path)
+async def kb_db(tmp_path, database):
+    """Create a KBDatabase backed by this test's PostgreSQL clone."""
+    db = KBDatabase(tmp_path, database)
     await db.initialize()
     await db.migrate_to_v1()
     return db

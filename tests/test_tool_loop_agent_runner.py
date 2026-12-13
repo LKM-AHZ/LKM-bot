@@ -2496,7 +2496,7 @@ async def test_turn_limit_preserves_long_tool_history_on_next_saved_reply(
     """Keep a completed tool-heavy turn when the next reply is persisted."""
     from bot.core.agent.conversation_events import ConversationEventWriter
     from bot.core.agent.message import ToolCall, dump_messages
-    from bot.core.db.sqlite import SQLiteDatabase
+    from tests.pg_support import make_test_database
 
     previous = [
         Message(role="system", content="Earlier memory"),
@@ -2520,7 +2520,7 @@ async def test_turn_limit_preserves_long_tool_history_on_next_saved_reply(
     initial_history = dump_messages(previous)
     assert len(initial_history) == 42
 
-    db = SQLiteDatabase(str(tmp_path / "logical_turn_history.db"))
+    db = make_test_database()
     await db.initialize()
     try:
         conv = await db.create_conversation("umo", "p")
@@ -2571,7 +2571,7 @@ async def test_internal_user_messages_preserve_current_turn_and_reloaded_history
     from bot.core.agent.conversation_events import ConversationEventWriter
     from bot.core.agent.message import dump_messages
     from bot.core.agent.tool_image_cache import tool_image_cache
-    from bot.core.db.sqlite import SQLiteDatabase
+    from tests.pg_support import make_test_database
 
     monkeypatch.setattr(
         tool_image_cache,
@@ -2585,7 +2585,7 @@ async def test_internal_user_messages_preserve_current_turn_and_reloaded_history
         "get_image_base64_by_path",
         lambda *args: ("dGVzdA==", "image/png"),
     )
-    db = SQLiteDatabase(str(tmp_path / "internal_turn_history.db"))
+    db = make_test_database()
     await db.initialize()
     try:
         conv = await db.create_conversation("umo", "p")
@@ -2657,9 +2657,9 @@ async def test_event_journal_records_requests_tools_and_final_context(
 ):
     from bot.core.agent.conversation_events import ConversationEventWriter
     from bot.core.agent.message import dump_messages
-    from bot.core.db.sqlite import SQLiteDatabase
+    from tests.pg_support import make_test_database
 
-    db = SQLiteDatabase(str(tmp_path / "runner_events.db"))
+    db = make_test_database()
     await db.initialize()
     try:
         conv = await db.create_conversation("umo", "p")

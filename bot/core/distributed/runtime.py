@@ -95,11 +95,9 @@ async def consume_once(namespace: str, identity: str, ttl: float) -> bool:
         return False
     if not await redis_client().set(state_key(namespace, identity), INSTANCE_ID, nx=True, ex=max(1, math.ceil(ttl))):
         return False
-    from bot.core import db_helper
-
-    if db_helper.engine.dialect.name != "postgresql":
-        return True
     from sqlalchemy import text
+
+    from bot.core import db_helper
 
     async with db_helper.engine.begin() as connection:
         claimed = await connection.scalar(text("""INSERT INTO bot_execution_claims(namespace,identity,expires_at)

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import EmojiConfig, MemoryEmbeddingConfig
 from bot.life.emoji.semantic import (
     CONTENT,
@@ -28,7 +28,7 @@ SESSION = "aiocqhttp:GroupMessage:1"
 
 @pytest_asyncio.fixture
 async def store(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     emoji = EmojiStore(database)
     await emoji.ensure_schema()
@@ -165,7 +165,7 @@ async def test_axis_round_trip_and_pending_filter(store) -> None:
 
 @pytest_asyncio.fixture
 async def service(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     config = EmojiConfig(
         enabled=True,
@@ -212,7 +212,7 @@ async def test_index_tag_axes_labels_and_embeds_each_axis(service) -> None:
 
 @pytest.mark.asyncio
 async def test_index_tag_axes_is_off_by_default(tmp_path) -> None:
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     emoji_service = EmojiService(
         context=SimpleNamespace(),

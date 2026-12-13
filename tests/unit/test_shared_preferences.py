@@ -2,13 +2,13 @@
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.core.utils.shared_preferences import SharedPreferences
 
 
 @pytest_asyncio.fixture
 async def preferences(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "preferences.db"))
+    database = make_test_database()
     await database.initialize()
     store = SharedPreferences(database, tmp_path / "preferences.json")
     await store.initialize()
@@ -41,7 +41,7 @@ async def test_async_put_waits_for_persistence(preferences):
 @pytest.mark.asyncio
 async def test_initialize_does_not_load_all_preferences(tmp_path, monkeypatch):
     """Startup must not materialize the whole preferences table in memory."""
-    database = SQLiteDatabase(str(tmp_path / "preload.db"))
+    database = make_test_database()
     await database.initialize()
 
     def fail_on_unfiltered_load(scope=None, scope_id=None, key=None):

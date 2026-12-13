@@ -46,8 +46,9 @@ async def ensure_tables(db_helper: Any, *models: Any) -> None:
     """
     async with db_helper.get_db() as session:
         connection = await session.connection()
-        if connection.dialect.name == "postgresql":
-            await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SCHEMA_LOCK})
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(:key)"), {"key": SCHEMA_LOCK}
+        )
         for model in models:
             await connection.run_sync(
                 lambda sync_connection, model=model: (

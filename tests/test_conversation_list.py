@@ -7,7 +7,7 @@ from sqlalchemy import event, text
 
 from bot.core.conversation_mgr import ConversationManager
 from bot.core.db.po import ConversationV2, ConversationV3, PlatformSession
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 
 
 async def seed_conversations(db, rows):
@@ -34,7 +34,7 @@ async def seed_conversations(db, rows):
 async def test_filtered_conversations_summary_skips_content_and_applies_filters(
     tmp_path: Path,
 ):
-    db = SQLiteDatabase(str(tmp_path / "conversations.db"))
+    db = make_test_database()
     await db.initialize()
 
     conversations = [
@@ -218,7 +218,7 @@ async def test_filtered_conversations_summary_skips_content_and_applies_filters(
 async def test_filtered_conversations_can_paginate_complete_session_groups(
     tmp_path: Path,
 ):
-    db = SQLiteDatabase(str(tmp_path / "grouped-conversations.db"))
+    db = make_test_database()
     await db.initialize()
 
     def conversation(cid: str, user_id: str, day: int) -> ConversationV2:
@@ -308,7 +308,7 @@ async def test_filtered_conversations_can_paginate_complete_session_groups(
 async def test_conversation_indexes_are_idempotent_and_support_ordered_list(
     tmp_path: Path,
 ):
-    db = SQLiteDatabase(str(tmp_path / "conversations.db"))
+    db = make_test_database()
     await db.initialize()
     await db.initialize()
 
@@ -343,7 +343,7 @@ async def test_conversation_indexes_are_idempotent_and_support_ordered_list(
 async def test_multi_platform_summary_uses_global_order_index_and_batches_usage(
     tmp_path: Path,
 ):
-    db = SQLiteDatabase(str(tmp_path / "multi-platform.db"))
+    db = make_test_database()
     await db.initialize()
 
     await seed_conversations(db, [
@@ -420,7 +420,7 @@ async def test_multi_platform_summary_uses_global_order_index_and_batches_usage(
 @pytest.mark.asyncio
 async def test_webchat_session_title_matches_search_and_keyword(tmp_path: Path):
     """WebChat session titles participate in both search paths."""
-    db = SQLiteDatabase(str(tmp_path / "webchat_titles.db"))
+    db = make_test_database()
     await db.initialize()
 
     matched_session_id = "session-with-title"

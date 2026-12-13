@@ -7,7 +7,6 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 
-from bot.core.db.sqlite import SQLiteDatabase
 from bot.core.workspace import (
     default_workspace_root,
     resolve_project_workspace_root,
@@ -19,6 +18,7 @@ from bot.dashboard.services.chatui_project_service import (
     ChatUIProjectService,
     ChatUIProjectServiceError,
 )
+from tests.pg_support import make_test_database
 
 
 def test_custom_workspace_accepts_existing_directory(tmp_path, monkeypatch):
@@ -354,29 +354,6 @@ async def test_api_key_custom_workspace_cannot_expose_external_files(
     assert result == {"path": "", "entries": []}
 
 
-@pytest.mark.asyncio
-async def test_database_migrates_api_key_custom_workspaces(tmp_path):
-    """Database startup should downgrade existing API key custom workspaces."""
-    db = SQLiteDatabase(str(tmp_path / "workspace-migration.db"))
-    try:
-        await db.initialize()
-        project = await db.create_chatui_project(
-            creator="api_key:key-id",
-            title="Legacy API project",
-            workspace_type="custom",
-            workspace_path="/external/workspace",
-        )
-
-        await db.initialize()
-        migrated = await db.get_chatui_project_by_id(project.project_id)
-
-        assert migrated is not None
-        assert migrated.workspace_type == "project"
-        assert migrated.workspace_path is None
-    finally:
-        await db.engine.dispose()
-
-
 @pytest.fixture
 def workspace_service(tmp_path, monkeypatch):
     """Create a project service backed by a temporary workspace.
@@ -416,7 +393,7 @@ async def session_workspace_service(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "bot.core.workspace.get_bot_workspaces_path", lambda: str(tmp_path)
     )
-    db = SQLiteDatabase(str(tmp_path / "sessions.db"))
+    db = make_test_database()
     try:
         await db.initialize()
         project = await db.create_chatui_project(

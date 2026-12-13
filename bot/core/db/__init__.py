@@ -40,21 +40,11 @@ class BaseDatabase(abc.ABC):
     DATABASE_URL = ""
 
     def __init__(self) -> None:
-        # SQLite only supports a single writer at a time.  Without a busy
-        # timeout the driver raises "database is locked" instantly when a
-        # second write is attempted.  Setting timeout=30 tells SQLite to
-        # wait up to 30 s for the lock, which is enough to ride out brief
-        # write bursts from concurrent agent/metrics/session operations.
-        from sqlalchemy.engine import make_url
-
-        is_sqlite = make_url(self.DATABASE_URL).get_backend_name() == "sqlite"
-        connect_args = {"timeout": 30} if is_sqlite else {}
         self.engine = create_async_engine(
             self.DATABASE_URL,
             echo=False,
             future=True,
             pool_pre_ping=True,
-            connect_args=connect_args,
         )
         from bot.core.db.conversation import ConversationStore
 
@@ -87,10 +77,9 @@ class BaseDatabase(abc.ABC):
             self.inited = True
         async with self.AsyncSessionLocal() as session:
             if consistent_read:
-                if self.engine.dialect.name == "postgresql":
-                    await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
-                else:
-                    await session.execute(text("BEGIN"))
+                await session.execute(
+                    text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                )
             yield session
 
     @deprecated(version="4.0.0", reason="Use get_platform_stats instead")
@@ -1047,28 +1036,31 @@ class BaseDatabase(abc.ABC):
 
 
 def create_database(url: str) -> BaseDatabase:
-    """Create the configured database without opening a network connection.
+    """Create the PostgreSQL database without opening a network connection.
 
     Args:
-        url: SQLite or PostgreSQL SQLAlchemy connection URL.
+        url: PostgreSQL SQLAlchemy connection URL.
 
     Returns:
-        The application database using the selected backend.
+        The application database.
 
     Raises:
-        ValueError: If the URL selects an unsupported database or driver.
+        ValueError: If the URL is empty or selects another backend.
     """
     from sqlalchemy.engine import make_url
 
-    from bot.core.db.sqlite import SQLiteDatabase
+    from bot.core.db.postgres import PostgreSQLDatabase
 
-    parsed = make_url(url)
-    if parsed.get_backend_name() == "sqlite":
-        if parsed.drivername not in {"sqlite", "sqlite+aiosqlite"}:
-            raise ValueError("SQLite requires the aiosqlite driver")
-        return SQLiteDatabase(parsed.database or ":memory:")
-    if parsed.get_backend_name() == "postgresql":
-        from bot.core.db.postgres import PostgreSQLDatabase
-
-        return PostgreSQLDatabase(url)
-    raise ValueError("LKM_BOT_DATABASE_URL must use SQLite or PostgreSQL")
+    if not str(url or "").strip():
+        raise ValueError(
+            "LKM_BOT_DATABASE_URL is required; PostgreSQL is the only supported "
+            "backend. Import an existing SQLite store with "
+            "scripts/migrate_sqlite_to_pg.py first."
+        )
+    if make_url(url).get_backend_name() != "postgresql":
+        raise ValueError(
+            "LKM_BOT_DATABASE_URL must be a PostgreSQL URL "
+            "(for example postgresql+psycopg://user:password@host:5432/lkm_bot). "
+            "Import an existing SQLite store with scripts/migrate_sqlite_to_pg.py."
+        )
+    return PostgreSQLDatabase(url)

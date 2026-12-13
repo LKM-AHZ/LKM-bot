@@ -9,10 +9,10 @@ from sqlalchemy.engine import make_url
 
 from bot.core.db import BaseDatabase
 from bot.core.db.dialect import SCHEMA_LOCK
-from bot.core.db.sqlite import SQLiteDatabase
+from bot.core.db.repository import RepositoryDatabase
 
 
-class PostgreSQLDatabase(SQLiteDatabase):
+class PostgreSQLDatabase(RepositoryDatabase):
     """Reuse the application repository methods with PostgreSQL SQL primitives."""
 
     def __init__(self, url: str) -> None:

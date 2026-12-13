@@ -7,7 +7,7 @@ import time
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import JargonConfig, LifeConfig
 from bot.life.jargon.service import JargonService
 
@@ -80,7 +80,7 @@ async def _seed(
 
 @pytest_asyncio.fixture
 async def service(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     life_config = LifeConfig(enabled=True)
     life_config.scope.mode = "all"
@@ -179,7 +179,7 @@ async def test_review_activates_pending_term(service):
 
 @pytest.mark.asyncio
 async def test_learn_round_reads_archive(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "learn.db"))
+    database = make_test_database()
     await database.initialize()
     now = int(time.time())
     messages = [

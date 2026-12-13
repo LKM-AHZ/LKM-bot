@@ -392,7 +392,6 @@ class LogManager:
     _plugin_level_overrides: dict[str, str] | None = None
     _log_broker: "LogBroker | None" = None
     _NOISY_LOGGER_LEVELS: dict[str, int] = {
-        "aiosqlite": logging.WARNING,
         "filelock": logging.WARNING,
         "asyncio": logging.WARNING,
         "tzlocal": logging.WARNING,

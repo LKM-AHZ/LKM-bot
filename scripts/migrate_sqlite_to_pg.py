@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import sqlite3
 import sys
 from contextlib import closing
@@ -210,11 +211,12 @@ async def migrate(args):
     """
     from sqlalchemy import text
 
-    from bot.core.db import create_database
-    from bot.core.db.dialect import CONVERSATION_WRITE_LOCK
-
     if not args.database_url or not args.database_url.startswith("postgresql"):
         raise ValueError("--database-url must select PostgreSQL")
+    # bot.core reads this at import time; set it before the first bot import.
+    os.environ.setdefault("LKM_BOT_DATABASE_URL", args.database_url)
+    from bot.core.db import create_database
+    from bot.core.db.dialect import CONVERSATION_WRITE_LOCK
     from bot.core.db.schema import register_models
 
     register_models()

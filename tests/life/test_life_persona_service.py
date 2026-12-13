@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import LifeConfig, PersonaConfig
 from bot.life.persona.service import PersonaService
 
@@ -39,7 +39,7 @@ class FakeRequest:
 
 @pytest_asyncio.fixture
 async def persona(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     config = LifeConfig(enabled=True)
     config.scope.mode = "all"
@@ -155,7 +155,7 @@ async def test_upsert_invalidates_the_cache(persona):
 
 @pytest.mark.asyncio
 async def test_disabled_persona_layer_is_a_noop(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     service = PersonaService(PersonaConfig(), database)
     await service.initialize()
@@ -172,7 +172,7 @@ async def test_disabled_persona_layer_is_a_noop(tmp_path):
 
 @pytest.mark.asyncio
 async def test_session_outside_allowlist_is_skipped(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     config = LifeConfig(enabled=True)
     config.scope.mode = "allowlist"

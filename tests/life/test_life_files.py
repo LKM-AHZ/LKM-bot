@@ -9,7 +9,7 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.core.message.components import File
 from bot.life.config import FilesConfig, LifeConfig
 from bot.life.files.service import FileService
@@ -250,7 +250,7 @@ async def test_file_tools_register_and_respect_scope(tmp_path) -> None:
 
 @pytest_asyncio.fixture
 async def life_db(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     yield database
     await database.engine.dispose()

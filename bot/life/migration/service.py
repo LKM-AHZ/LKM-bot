@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, desc, func, select
+from sqlalchemy import delete, desc, func, literal, select
 from sqlmodel import SQLModel, col
 
 from bot import logger
@@ -723,10 +723,13 @@ class MigrationService:
             return 0, 0
         async with self.db.get_db() as session:
             result = await session.execute(
-                upsert(model, self.db.engine).values(rows).on_conflict_do_nothing()
+                upsert(model)
+                .values(rows)
+                .on_conflict_do_nothing()
+                .returning(literal(1))
             )
             await session.commit()
-            written = max(int(result.rowcount or 0), 0)  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
+            written = len(result.all())  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
             return written, max(len(rows) - written, 0)
 
     async def _watermarks(

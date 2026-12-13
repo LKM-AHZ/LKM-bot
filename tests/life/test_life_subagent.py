@@ -11,7 +11,7 @@ import pytest
 import pytest_asyncio
 
 from bot.core.agent.tool import FunctionTool
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.core.provider.entities import LLMResponse
 from bot.core.provider.provider import Provider
 from bot.life.config import LifeConfig, SubAgentConfig
@@ -482,7 +482,7 @@ async def test_run_subagent_without_provider_raises() -> None:
 
 @pytest_asyncio.fixture
 async def life_db(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     yield database
     await database.engine.dispose()

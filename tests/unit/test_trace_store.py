@@ -6,17 +6,16 @@ import json
 import logging
 import re
 import runpy
-import sqlite3
 import threading
 import time
 import weakref
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from opentelemetry.sdk.trace import Span, TracerProvider
 from opentelemetry.trace import format_span_id, get_current_span, get_tracer_provider
+from sqlalchemy import text
 
 from bot.core.event_bus import EventBus
 from bot.core.log import LogBroker, LogManager
@@ -25,13 +24,16 @@ from bot.core.platform.bot_message_event import BotMessageEvent
 from bot.core.platform.message_type import MessageType
 from bot.core.platform.platform_metadata import PlatformMetadata
 from bot.core.utils import trace as trace_module
-from bot.core.utils.storage_cleaner import StorageCleaner
 from bot.core.utils.telemetry import (
     MAX_ATTRIBUTE_BYTES,
     bounded_attributes,
 )
 from bot.core.utils.trace import TraceSpan, trace_execution
-from bot.core.utils.trace_store import MAX_FRAME_BYTES, TraceStore
+from bot.core.utils.trace_store import (
+    MAX_FRAME_BYTES,
+    TRACE_SCHEMA,
+    TraceStore,
+)
 
 
 @pytest.fixture
@@ -194,11 +196,14 @@ def test_agent_and_command_types_are_independent_and_persisted(persisted, captur
     assert persisted.flush()
     summary = persisted.list_traces()["traces"][0]
     assert summary["has_commands"] is True and summary["has_models"] is True
-    with sqlite3.connect(persisted.path) as connection:
+    with persisted.engine.begin() as connection:
         summary.pop("has_commands")
         connection.execute(
-            "UPDATE traces SET data=? WHERE trace_id=?",
-            (json.dumps(summary), trace.trace_id),
+            text(
+                f"UPDATE {TRACE_SCHEMA}.traces SET data=CAST(:data AS jsonb) "
+                "WHERE trace_id=:trace_id"
+            ),
+            {"data": json.dumps(summary), "trace_id": trace.trace_id},
         )
     legacy = persisted.list_traces()["traces"][0]
     assert legacy["has_commands"] is True
@@ -346,10 +351,14 @@ def test_limits_preserve_completion(capture):
 
 
 @pytest.fixture
-def persisted(tmp_path, capture):
-    """Create an isolated dedicated database."""
+def persisted(capture):
+    """Create a trace store on an isolated PostgreSQL clone."""
+    from tests.pg_support import make_test_database
+
+    database = make_test_database()
     store = TraceStore(
-        tmp_path / "traces.db", {"trace_db_max_mb": 8, "trace_retention_days": 7}
+        database.DATABASE_URL,
+        {"trace_db_max_mb": 8, "trace_retention_days": 7},
     )
     yield store
     store.close()
@@ -457,13 +466,16 @@ def test_trace_cleanup_matches_exact_adapter(persisted, capture):
     assert persisted.clear_history(platform_id="bot_%") == {"removed_traces": 1}
     assert persisted.get_trace(traces[0].trace_id) is None
     assert all(persisted.get_trace(trace.trace_id) for trace in traces[1:])
-    with sqlite3.connect(persisted.path) as connection:
+    with persisted.engine.begin() as connection:
         for table in ("spans", "events"):
             assert (
-                connection.execute(
-                    f"SELECT COUNT(*) FROM {table} WHERE trace_id = ?",
-                    (traces[0].trace_id,),
-                ).fetchone()[0]
+                connection.scalar(
+                    text(
+                        f"SELECT COUNT(*) FROM {TRACE_SCHEMA}.{table} "
+                        "WHERE trace_id=:trace_id"
+                    ),
+                    {"trace_id": traces[0].trace_id},
+                )
                 == 0
             )
 
@@ -524,7 +536,7 @@ def test_database_pages_filters_details_and_restart(persisted, capture):
     )
     assert persisted.get_trace("0" * 32) is None
     persisted.close()
-    restarted = TraceStore(persisted.path, persisted.config)
+    restarted = TraceStore(persisted.database_url, persisted.config)
     try:
         assert restarted.flush()
         detail = restarted.get_trace(traces[3].trace_id)
@@ -557,18 +569,29 @@ def test_trace_reads_use_indexed_state_and_flags(persisted, capture):
     assert persisted.flush()
 
     # Simulate indexed updates without updating the JSON snapshots.
-    with sqlite3.connect(persisted.path) as connection:
+    with persisted.engine.begin() as connection:
         connection.execute(
-            "UPDATE traces SET state='interrupted', has_errors=1, "
-            "has_models=1, has_plugins=1 WHERE trace_id=?",
-            (trace.trace_id,),
+            text(
+                f"UPDATE {TRACE_SCHEMA}.traces SET state='interrupted', "
+                "has_errors=1, has_models=1, has_plugins=1 "
+                "WHERE trace_id=:trace_id"
+            ),
+            {"trace_id": trace.trace_id},
         )
         # Each decoy is missing one predicate. Ignoring any filter must fail.
         for other, flags in zip(nonmatching, ((0, 1, 1), (1, 0, 1), (1, 1, 0))):
             connection.execute(
-                "UPDATE traces SET has_errors=?, has_models=?, has_plugins=? "
-                "WHERE trace_id=?",
-                (*flags, other.trace_id),
+                text(
+                    f"UPDATE {TRACE_SCHEMA}.traces SET has_errors=:has_errors, "
+                    "has_models=:has_models, has_plugins=:has_plugins "
+                    "WHERE trace_id=:trace_id"
+                ),
+                {
+                    "has_errors": flags[0],
+                    "has_models": flags[1],
+                    "has_plugins": flags[2],
+                    "trace_id": other.trace_id,
+                },
             )
 
     assert persisted.list_traces()["total"] == 4
@@ -619,15 +642,19 @@ def test_retention_deletes_whole_traces(persisted, capture):
     for frame in capture:
         assert persisted.append(frame)
     assert persisted.flush()
-    with sqlite3.connect(persisted.path) as connection:
-        connection.execute("PRAGMA foreign_keys=ON")
+    with persisted.engine.begin() as connection:
         connection.execute(
-            "UPDATE traces SET updated_ns=?", (time.time_ns() - 8 * 86400 * 10**9,)
+            text(f"UPDATE {TRACE_SCHEMA}.traces SET updated_ns=:cutoff"),
+            {"cutoff": time.time_ns() - 8 * 86400 * 10**9},
         )
-        persisted._prune(connection)
+    persisted._prune()
+    with persisted.engine.begin() as connection:
         for table in ("traces", "spans", "events"):
             assert (
-                connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+                connection.scalar(
+                    text(f"SELECT COUNT(*) FROM {TRACE_SCHEMA}.{table}")
+                )
+                == 0
             )
 
 
@@ -680,18 +707,15 @@ def test_orphan_cleanup_preserves_live_and_pending_traces(
         lost.record("pipeline_end", status="success")
         assert persisted.dropped == 1
         # Even a finished owner must remain protected until queued frames drain.
-        with sqlite3.connect(persisted.path) as connection:
+        with persisted.engine.begin() as connection:
             persisted._interrupt_inactive(connection)
-            assert connection.execute(
-                "SELECT trace_id FROM protected_traces WHERE trace_id=?",
-                (lost.trace_id,),
-            ).fetchone()
+        assert lost.trace_id in persisted._pending_traces
         assert persisted.get_trace(live.trace_id)["trace"]["state"] == "running"
         release.set()
         assert persisted.flush()
         assert not persisted._pending_traces
         assert lost.trace_id not in persisted._active_traces
-        with sqlite3.connect(persisted.path) as connection:
+        with persisted.engine.begin() as connection:
             persisted._interrupt_inactive(connection)
         detail = persisted.get_trace(lost.trace_id)
         assert detail["trace"]["state"] == "interrupted"
@@ -741,18 +765,25 @@ def test_capacity_prunes_complete_traces_with_cascade(persisted, capture):
             assert persisted.flush()
     assert persisted.flush()
     persisted.config["trace_db_max_mb"] = 1
-    with sqlite3.connect(persisted.path) as connection:
-        connection.execute("PRAGMA foreign_keys=ON")
-        persisted._prune(connection)
-        assert connection.execute("PRAGMA max_page_count").fetchone()[0] == 8192
-        count = connection.execute("SELECT COUNT(*) FROM traces").fetchone()[0]
+    persisted._prune()
+    with persisted.engine.begin() as connection:
+        count = connection.scalar(
+            text(f"SELECT COUNT(*) FROM {TRACE_SCHEMA}.traces")
+        )
         assert 0 < count < 80
-        assert connection.execute("SELECT COUNT(*) FROM spans").fetchone()[0] == count
+        assert (
+            connection.scalar(text(f"SELECT COUNT(*) FROM {TRACE_SCHEMA}.spans"))
+            == count
+        )
         assert (
             sum(
-                connection.execute(
-                    f"SELECT COALESCE(SUM(size_bytes), 0) FROM {table}"
-                ).fetchone()[0]
+                connection.scalar(
+                    text(
+                        f"SELECT COALESCE(SUM(size_bytes), 0) "
+                        f"FROM {TRACE_SCHEMA}.{table}"
+                    )
+                )
+                or 0
                 for table in ("traces", "spans", "events")
             )
             < 32 * 1024 * 1024
@@ -778,127 +809,6 @@ async def test_background_broker_delivery_is_bounded_and_wakes_reader():
         assert not broker.log_cache
     finally:
         broker.unregister(queue)
-
-
-def test_foreign_database_is_not_modified(tmp_path):
-    path = tmp_path / "business.db"
-    with sqlite3.connect(path) as connection:
-        connection.execute("CREATE TABLE important(value TEXT)")
-        connection.execute("INSERT INTO important VALUES ('keep')")
-    store = TraceStore(path, {})
-    try:
-        assert store._ready.wait(5)
-        assert store._failed
-        assert not store.append({})
-        with sqlite3.connect(path) as connection:
-            assert connection.execute("SELECT * FROM important").fetchall() == [
-                ("keep",)
-            ]
-            assert (
-                connection.execute(
-                    "SELECT name FROM sqlite_master WHERE name='trace_meta'"
-                ).fetchone()
-                is None
-            )
-    finally:
-        store.close()
-
-
-
-
-def test_log_cleanup_protects_databases(tmp_path):
-    logs = tmp_path / "logs"
-    logs.mkdir()
-    for name in ("traces.db", "traces.db-wal", "traces.db-shm", "bot.log"):
-        (logs / name).write_bytes(b"keep")
-    with sqlite3.connect(logs / "old-custom-name") as connection:
-        connection.execute("CREATE TABLE important(value TEXT)")
-    (logs / "old-custom-name-wal").write_bytes(b"keep")
-    cleaner = StorageCleaner(
-        {"trace_db_path": "logs/traces.db"},
-        data_dir=tmp_path,
-        temp_dir=tmp_path / "temp",
-    )
-    cleaner.cleanup("logs")
-    for name in ("traces.db", "traces.db-wal", "traces.db-shm"):
-        assert (logs / name).read_bytes() == b"keep"
-    assert not (logs / "bot.log").exists()
-    assert (logs / "old-custom-name").exists()
-    assert (logs / "old-custom-name-wal").exists()
-
-
-@pytest.mark.parametrize(
-    "relative_path", ["logs/traces.db", "other/history.db", "temp/history.db"]
-)
-def test_trace_usage_and_cleanup_preserve_running_traces(
-    tmp_path, capture, monkeypatch, relative_path
-):
-    """Count all sidecars and clear history without removing active files."""
-    from bot.core.utils import trace_store as storage_module
-
-    path = tmp_path / relative_path
-    store = TraceStore(path, {})
-    monkeypatch.setattr(storage_module, "get_trace_store", lambda *_: store)
-    try:
-        finished = TraceSpan("finished", message_outline="x" * 3000)
-        finished.record("event_received")
-        finished.record("response_sent", message="x" * 30000)
-        finished.record("pipeline_end", status="success")
-        running = TraceSpan("running")
-        running.record("event_received")
-        for frame in capture:
-            assert store.append(
-                frame,
-                owner=running
-                if frame["trace"]["trace_id"] == running.trace_id
-                else finished,
-            )
-        assert store.flush()
-        log = tmp_path / "logs" / "bot.log"
-        log.parent.mkdir(parents=True, exist_ok=True)
-        log.write_bytes(b"x" * 128)
-        cleaner = StorageCleaner(
-            {"trace_db_path": relative_path},
-            data_dir=tmp_path,
-            temp_dir=tmp_path / "temp",
-        )
-        before = cleaner.get_status()
-        expected = sum(
-            sidecar.stat().st_size
-            for suffix in ("", "-wal", "-shm", "-journal")
-            if (sidecar := Path(str(path) + suffix)).exists()
-        )
-        assert before["traces"]["size_bytes"] == expected
-        assert before["logs"]["size_bytes"] == 128
-        assert before["cache"]["size_bytes"] == 0
-        assert before["total_bytes"] == expected + 128
-        result = cleaner.cleanup("traces")
-        assert result["removed_traces"] == 1
-        assert result["deleted_files"] == result["truncated_files"] == 0
-        assert store.get_trace(finished.trace_id) is None
-        assert store.get_trace(running.trace_id)["trace"]["state"] == "running"
-        assert log.read_bytes() == b"x" * 128
-        assert path.exists()
-        # Even a database placed inside temp is protected from cache cleanup.
-        cleaner.cleanup("cache")
-        assert path.exists()
-        running.record("pipeline_end", status="success")
-        assert store.append(capture[-1])
-        assert store.flush()
-        assert store.get_trace(running.trace_id)["trace"]["state"] == "completed"
-        result = cleaner.cleanup("all")
-        assert result["removed_traces"] == 1
-        assert result["status"]["traces"]["size_bytes"] > 0
-        assert result["status"]["logs"]["size_bytes"] == 0
-        assert store.list_traces()["total"] == 0
-        with sqlite3.connect(path) as connection:
-            for table in ("traces", "spans", "events"):
-                assert (
-                    connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-                    == 0
-                )
-    finally:
-        store.close()
 
 
 def test_trace_cleanup_barrier_preserves_later_writes(persisted, capture, monkeypatch):

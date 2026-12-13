@@ -79,7 +79,7 @@ async def watch_configuration(lifecycle):
             if plugin_fingerprint is not None and current_plugins != plugin_fingerprint:
                 await lifecycle.plugin_manager.reload()
             plugin_fingerprint = current_plugins
-            if lifecycle.db.engine.dialect.name == "postgresql" and time.monotonic() >= next_cleanup:
+            if time.monotonic() >= next_cleanup:
                 from sqlalchemy import text
 
                 async with lifecycle.db.engine.begin() as connection:

@@ -7,7 +7,7 @@ import time
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import EmojiConfig, LifeConfig, MemoryEmbeddingConfig
 from bot.life.emoji.service import EmojiService
 from bot.life.emoji.tools import register_emoji_tools
@@ -76,7 +76,7 @@ async def _seed(service: EmojiService, tmp_path, caption: str, name: str) -> dic
 
 @pytest_asyncio.fixture
 async def service(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     life_config = LifeConfig(enabled=True)
     life_config.scope.mode = "all"
@@ -141,7 +141,7 @@ async def test_send_reports_missing_file(service, tmp_path):
 
 @pytest.mark.asyncio
 async def test_send_failure_does_not_consume_budget(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "fail.db"))
+    database = make_test_database()
     await database.initialize()
     service = EmojiService(
         context=FakeContext(),

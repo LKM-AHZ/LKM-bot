@@ -1,6 +1,6 @@
 """Storage and retrieval for long-term memory.
 
-The store is a small SQLite engine on top of the core database helper: rows keep
+The store runs on the shared PostgreSQL database: rows keep
 their vector as a packed float blob and scoring happens in Python, which keeps
 the memory layer dependency-free and fast enough for the few thousand memories a
 chat produces. Scalar search modes (``time``) and aggregate statistics are
@@ -134,7 +134,7 @@ def unpack_vector(blob: bytes) -> np.ndarray:
 
 
 class MemoryStore(CursorStoreMixin):
-    """Async SQLite store for long-term memory rows."""
+    """Async store for long-term memory rows."""
 
     cursor_model = LifeMemoryCursor
 
@@ -183,14 +183,15 @@ class MemoryStore(CursorStoreMixin):
             payload.append(item)
         async with self.db.get_db() as session:
             result = await session.execute(
-                upsert(LifeMemory, self.db.engine)
+                upsert(LifeMemory)
                 .values(payload)
                 .on_conflict_do_nothing(
                     index_elements=["kind", "session_key", "content_hash"],
                 )
+                .returning(LifeMemory.id)
             )
             await session.commit()
-            return max(int(result.rowcount or 0), 0)  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
+            return len(result.all())  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
 
     async def set_embedding(
         self,
@@ -263,7 +264,7 @@ class MemoryStore(CursorStoreMixin):
             session_key: Session scope; global-scope rows are always included.
             kinds: Kind filter; None keeps every kind.
             since_ts: Only rows anchored at or after this timestamp.
-            limit: Maximum number of rows fetched from SQLite.
+            limit: Maximum number of rows fetched.
 
         Returns:
             Row dictionaries, newest first.

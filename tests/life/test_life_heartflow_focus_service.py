@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import FocusConfig, LifeConfig
 from bot.life.heartflow.focus.service import FocusService
 from bot.life.ingest import IngestedMessage
@@ -51,7 +51,7 @@ def _message(
 
 @pytest_asyncio.fixture
 async def service(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     life_config = LifeConfig(enabled=True)
     life_config.scope.enabled_umos = [SESSION]
@@ -208,7 +208,7 @@ async def test_status_reports_storage_and_counters(service):
 
 @pytest.mark.asyncio
 async def test_closed_service_ignores_messages(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "closed.db"))
+    database = make_test_database()
     await database.initialize()
     focus = FocusService(database, FocusConfig(enabled=True))
     await focus.initialize()

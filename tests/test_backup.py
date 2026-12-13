@@ -40,7 +40,6 @@ from bot.core.db.po import (
     UmoAlias,
     UmoSender,
 )
-from bot.core.db.sqlite import SQLiteDatabase
 from bot.core.message.interactive_ui import (
     ViewActionRequest,
     ViewResult,
@@ -57,6 +56,7 @@ from bot.dashboard.services.backup_service import (
     generate_unique_filename,
     secure_filename,
 )
+from tests.pg_support import make_test_database
 
 
 @pytest.fixture
@@ -742,7 +742,7 @@ class TestBotImporter:
     @pytest.mark.asyncio
     async def test_import_replace_fails_when_clear_main_db_fails(self, tmp_path):
         """replace 模式下主库清空失败会中止导入，并保留数据库中已有的行"""
-        db = SQLiteDatabase(str(tmp_path / "main.db"))
+        db = make_test_database()
         await db.initialize()
         try:
             async with db.get_db() as s, s.begin():
@@ -1155,8 +1155,8 @@ class TestBackupIntegration:
         dst_data.mkdir(parents=True, exist_ok=True)
         original.write_bytes(b"attachment payload")
         source, target = (
-            SQLiteDatabase(str(src_data / "source.db")),
-            SQLiteDatabase(str(dst_data / "target.db")),
+            make_test_database(),
+            make_test_database(),
         )
         try:
             monkeypatch.setenv("BOT_ROOT", str(src_root))
@@ -1276,8 +1276,8 @@ class TestBackupIntegration:
             data: Persisted field values to preserve through the archive.
         """
         monkeypatch.setenv("BOT_ROOT", str(tmp_path))
-        source = SQLiteDatabase(str(tmp_path / "source.db"))
-        target = SQLiteDatabase(str(tmp_path / "target.db"))
+        source = make_test_database()
+        target = make_test_database()
         try:
             async with source.get_db() as session:
                 async with session.begin():
@@ -1314,11 +1314,11 @@ class TestBackupIntegration:
     @pytest.mark.asyncio
     async def test_interactive_view_and_action_roundtrip(self, tmp_path, monkeypatch):
         monkeypatch.setenv("BOT_ROOT", str(tmp_path))
-        source = SQLiteDatabase(str(tmp_path / "source.db"))
-        target = SQLiteDatabase(str(tmp_path / "target.db"))
+        source = make_test_database()
+        target = make_test_database()
         try:
             await source.initialize()
-            store = ViewStore(Path(source.db_path))
+            store = ViewStore(source.DATABASE_URL)
             view = store.create(
                 "demo",
                 ViewSpec(name="counter", target="chat_message", actions=["demo:add"]),
@@ -1352,7 +1352,7 @@ class TestBackupIntegration:
 
             result = await BotImporter(target).import_all(archive)
             assert result.success, result.errors
-            restored = ViewStore(Path(target.db_path))
+            restored = ViewStore(target.DATABASE_URL)
             assert restored.get(view["id"]) == store.get(view["id"])
             assert restored.begin(view["id"], action) == receipt
             restored_history = await target.get_platform_message_history_by_id(history.id)
@@ -1370,8 +1370,8 @@ class TestBackupIntegration:
             monkeypatch: Fixture used to isolate the LKMBot data directory.
         """
         monkeypatch.setenv("BOT_ROOT", str(tmp_path))
-        source = SQLiteDatabase(str(tmp_path / "source.db"))
-        target = SQLiteDatabase(str(tmp_path / "target.db"))
+        source = make_test_database()
+        target = make_test_database()
         try:
             for database in (source, target):
                 async with database.get_db() as session:
@@ -1439,8 +1439,8 @@ class TestBackupIntegration:
             target_data.mkdir(parents=True)
             target_mcp.write_bytes(b'{"mcpServers": {}}')
 
-        source = SQLiteDatabase(str(tmp_path / "source.db"))
-        target = SQLiteDatabase(str(tmp_path / "target.db"))
+        source = make_test_database()
+        target = make_test_database()
         try:
             monkeypatch.setenv("BOT_ROOT", str(source_root))
             exporter = BotExporter(
@@ -1481,8 +1481,8 @@ class TestBackupIntegration:
     @pytest.mark.asyncio
     async def test_cron_jobs_roundtrip(self, tmp_path):
         """Preserve a scheduled task through backup export and import."""
-        source = SQLiteDatabase(str(tmp_path / "source.db"))
-        target = SQLiteDatabase(str(tmp_path / "target.db"))
+        source = make_test_database()
+        target = make_test_database()
         try:
             job = await source.create_cron_job(
                 name="Daily reminder",
@@ -1926,8 +1926,11 @@ class TestBackupUploadLimits:
 async def test_kb_restore_preserves_sparse_document_ids(tmp_path):
     """Restoring sparse KB documents preserves integer IDs for FAISS and FTS."""
     from bot.core.db.vec_db.faiss_impl.vec_db import FaissVecDB
+    from bot.core.utils.bot_path import get_bot_data_path
 
-    orig_dir, rest_dir = tmp_path / "orig", tmp_path / "rest" / "kb1"
+    root = Path(get_bot_data_path()) / "kb-tests" / tmp_path.name
+    orig_dir, rest_dir = root / "orig", root / "rest" / "kb1"
+    root.mkdir(parents=True)
     orig_dir.mkdir()
     rest_dir.mkdir(parents=True)
     vecs = {"alpha": [1.0, 0.0], "bravo": [0.5, 0.5], "charlie": [0.0, 1.0]}
@@ -1945,7 +1948,7 @@ async def test_kb_restore_preserves_sparse_document_ids(tmp_path):
         await orig.close()
 
     await BotImporter(
-        MagicMock(), kb_root_dir=str(tmp_path / "rest")
+        MagicMock(), kb_root_dir=str(root / "rest")
     )._import_kb_documents("kb1", {"documents": docs})
     shutil.copyfile(orig_dir / "index.faiss", rest_dir / "index.faiss")
 
@@ -1965,7 +1968,7 @@ async def test_kb_restore_preserves_sparse_document_ids(tmp_path):
 @pytest.mark.asyncio
 async def test_import_replace_preserves_db_on_checksum_or_write_failure(tmp_path):
     """Bad checksums, empty payloads, and flush errors never wipe existing main DB."""
-    db = SQLiteDatabase(str(tmp_path / "main.db"))
+    db = make_test_database()
     await db.initialize()
     try:
         async with db.get_db() as s, s.begin():
@@ -1997,16 +2000,18 @@ async def test_unloaded_kb_export_cleanup_and_sp_cache_invalidation(
 ):
     """Unloaded KB doc.db export, targeted cleanup, manifest flags, and SP cache clear."""
     from bot.core.db.vec_db.faiss_impl.document_storage import DocumentStorage
-    from bot.core.knowledge_base.kb_db_sqlite import KBSQLiteDatabase
+    from bot.core.knowledge_base.kb_db import KBDatabase
     from bot.core.knowledge_base.models import KnowledgeBase
     from bot.core.utils.shared_preferences import SharedPreferences
 
     monkeypatch.setattr("bot.core.backup.exporter.get_backup_directories", lambda: {})
     monkeypatch.setattr("bot.core.backup.importer.get_backup_directories", lambda: {})
-    db = SQLiteDatabase(str(tmp_path / "main.db"))
-    kb_root = tmp_path / "knowledge_base"
-    kb_root.mkdir()
-    kb_db = KBSQLiteDatabase(str(kb_root / "kb.db"))
+    from bot.core.utils.bot_path import get_bot_data_path
+
+    db = make_test_database()
+    kb_root = Path(get_bot_data_path()) / "kb-tests" / tmp_path.name / "knowledge_base"
+    kb_root.mkdir(parents=True)
+    kb_db = KBDatabase(kb_root, db)
     test_sp = SharedPreferences(db_helper=db, json_storage_path=str(tmp_path / "sp.json"))
     await db.initialize()
     await kb_db.initialize()
@@ -2049,7 +2054,7 @@ async def test_unloaded_kb_export_cleanup_and_sp_cache_invalidation(
             await svc.background_import_task("t1", zp)
 
         assert svc.backup_tasks["t1"]["status"] == "completed"
-        assert notes.exists() and (kb_root / "kb.db").exists()
+        assert notes.exists()
         assert await test_sp.get_async("global", "global", "theme") == "light"
     finally:
         await test_sp.close()

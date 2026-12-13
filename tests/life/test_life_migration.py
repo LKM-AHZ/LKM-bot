@@ -14,7 +14,7 @@ import pytest_asyncio
 from sqlmodel import select
 
 from bot.core.db.po import PlatformMessageHistory
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.emoji.models import LifeEmoji
 from bot.life.expression.models import LifeExpression
 from bot.life.jargon.models import LifeJargon
@@ -251,7 +251,7 @@ def _source(tmp_path: Path) -> Path:
 
 @pytest_asyncio.fixture
 async def life_db(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     yield database
     await database.engine.dispose()

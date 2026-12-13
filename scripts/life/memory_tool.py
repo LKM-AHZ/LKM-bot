@@ -1,10 +1,10 @@
 """Offline memory maintenance: stats, search, import, export and self-check.
 
-The script talks to the SQLite file directly, so it can run while the bot is
-stopped (recommended for imports) or against a copy of a production database.
+The script talks to the PostgreSQL database configured by
+``LKM_BOT_DATABASE_URL`` (or ``--database-url``).
 
 Examples:
-    python scripts/life/memory_tool.py stats --db data/data_v4.db
+    python scripts/life/memory_tool.py stats
     python scripts/life/memory_tool.py search --q 迁移 --umo aiocqhttp:GroupMessage:1
     python scripts/life/memory_tool.py import --path mai_memory/ \
         --umo aiocqhttp:GroupMessage:1 --apply
@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -23,14 +24,18 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from bot.core.db.sqlite import SQLiteDatabase  # noqa: E402
+from bot.core.db import create_database  # noqa: E402
 from bot.life.memory.importer import MemoryImporter  # noqa: E402
 from bot.life.memory.store import MemoryStore  # noqa: E402
 
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", default="data/data_v4.db", help="Path to data_v4.db")
+    parser.add_argument(
+        "--database-url",
+        default=os.environ.get("LKM_BOT_DATABASE_URL", ""),
+        help="PostgreSQL URL (defaults to LKM_BOT_DATABASE_URL)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("stats", help="Print memory counters")
@@ -60,112 +65,26 @@ def _parse_args() -> argparse.Namespace:
     exporter.add_argument("--out", default="data/life/memory/export.json")
 
     sub.add_parser("selfcheck", help="Validate the memory tables")
-
-    bench = sub.add_parser("bench", help="Measure local hybrid search latency")
-    bench.add_argument("--rows", type=int, default=1000)
-    bench.add_argument("--queries", type=int, default=50)
     return parser.parse_args()
 
 
-async def _open_store(db_path: Path, retention_days: int = 0) -> tuple:
-    database = SQLiteDatabase(str(db_path))
+async def _open_store(database_url: str, retention_days: int = 0) -> tuple:
+    database = create_database(database_url)
     await database.initialize()
     store = MemoryStore(database, retention_days=retention_days)
     await store.ensure_schema()
     return database, store
 
 
-async def _bench(args: argparse.Namespace) -> int:
-    """Measure search latency on a synthetic store.
-
-    Args:
-        args: Parsed CLI arguments with row and query counts.
-
-    Returns:
-        Process exit code.
-    """
-    import statistics
-    import tempfile
-    import time
-
-    from bot.life.memory.store import pack_vector
-
-    topics = [
-        "迁移",
-        "记忆",
-        "心流",
-        "插件",
-        "面板",
-        "部署",
-        "检索",
-        "人格",
-        "表情",
-        "计划",
-    ]
-    with tempfile.TemporaryDirectory() as tmp:
-        database, store = await _open_store(Path(tmp) / "bench.db")
-        try:
-            rows = [
-                {
-                    "kind": "summary" if index % 3 else "fact",
-                    "session_key": "bench:session",
-                    "content": (
-                        f"第 {index} 条记忆，讨论{topics[index % len(topics)]}与"
-                        f"{topics[(index + 1) % len(topics)]}的实现细节"
-                    ),
-                    "ts": int(time.time()) - index * 60,
-                    "importance": 0.5 + (index % 5) / 10,
-                    "embedding": pack_vector(
-                        [float((index + offset) % 7) for offset in range(16)]
-                    ),
-                    "embedding_model": "bench",
-                    "embedding_dim": 16,
-                }
-                for index in range(args.rows)
-            ]
-            await store.insert_many(rows)
-            latencies: list[float] = []
-            for index in range(args.queries):
-                query = f"{topics[index % len(topics)]} 的实现细节"
-                vector = [float((index + offset) % 7) for offset in range(16)]
-                started = time.perf_counter()
-                await store.search(
-                    "bench:session",
-                    query=query,
-                    vector=vector,
-                    mode="hybrid",
-                    limit=5,
-                )
-                latencies.append((time.perf_counter() - started) * 1000)
-            latencies.sort()
-            p95 = latencies[min(len(latencies) - 1, int(len(latencies) * 0.95))]
-            print(
-                json.dumps(
-                    {
-                        "rows": args.rows,
-                        "queries": args.queries,
-                        "p50_ms": round(statistics.median(latencies), 2),
-                        "p95_ms": round(p95, 2),
-                        "max_ms": round(latencies[-1], 2),
-                    },
-                    ensure_ascii=False,
-                    indent=2,
-                )
-            )
-            return 0 if p95 < 300 else 2
-        finally:
-            await database.engine.dispose()
-
-
 async def _run(args: argparse.Namespace) -> int:
-    db_path = Path(args.db)
-    if not db_path.exists():  # noqa: ASYNC240  # filesystem probe before opening the DB
-        print(f"database not found: {db_path}", file=sys.stderr)
+    if not args.database_url:
+        print(
+            "LKM_BOT_DATABASE_URL (or --database-url) is required",
+            file=sys.stderr,
+        )
         return 1
-    if args.command == "bench":
-        return await _bench(args)
 
-    database, store = await _open_store(db_path)
+    database, store = await _open_store(args.database_url)
     try:
         if args.command == "stats":
             print(json.dumps(await store.stats(), ensure_ascii=False, indent=2))

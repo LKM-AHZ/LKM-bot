@@ -2,8 +2,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from sqlalchemy import delete, event, func, select, text, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlmodel import col, desc
 
 from bot.core import logger
@@ -20,49 +20,30 @@ if TYPE_CHECKING:
     from bot.core.db.vec_db.faiss_impl import FaissVecDB
 
 
-class KBSQLiteDatabase:
-    def __init__(self, db_path: str | None = None) -> None:
-        """初始化知识库数据库
+class KBDatabase:
+    """Knowledge base metadata on the shared PostgreSQL database."""
+
+    def __init__(
+        self,
+        data_dir: str | Path | None = None,
+        db_helper=None,
+    ) -> None:
+        """Initialize the knowledge base database.
 
         Args:
-            db_path: 数据库文件路径, 默认位于 LKMBot 数据目录下的 knowledge_base/kb.db
-
+            data_dir: Knowledge base storage root; used for document files and
+                vector indexes, not for the metadata tables.
+            db_helper: Database helper override; defaults to the bot core one.
         """
-        if db_path is None:
-            db_path = str(Path(get_bot_knowledge_base_path()) / "kb.db")
-        self.db_path = db_path
-        from bot.core import db_helper
+        if db_helper is None:
+            from bot.core import db_helper
 
-        self._shared = db_helper.engine.dialect.name == "postgresql"
-        self.DATABASE_URL = db_helper.DATABASE_URL if self._shared else f"sqlite+aiosqlite:///{db_path}"
-        self.inited = False
-
-        # 确保目录存在
-        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-
-        # 创建异步引擎
-        self.engine = db_helper.engine if self._shared else create_async_engine(
-            self.DATABASE_URL,
-            echo=False,
-            pool_pre_ping=True,
-            pool_recycle=3600,
+        self.data_dir = Path(
+            data_dir if data_dir is not None else get_bot_knowledge_base_path()
         )
-
-        @event.listens_for(self.engine.sync_engine, "connect")
-        def configure_sqlite_connection(connection, _record):
-            """Apply per-connection SQLite durability and bounded memory PRAGMAs."""
-            if self._shared:
-                return
-            cursor = connection.cursor()
-            try:
-                cursor.execute("PRAGMA synchronous=NORMAL")
-                cursor.execute("PRAGMA temp_store=MEMORY")
-                cursor.execute("PRAGMA cache_size=-4000")
-                cursor.execute("PRAGMA mmap_size=0")
-            finally:
-                cursor.close()
-
-        # 创建会话工厂
+        self.DATABASE_URL = db_helper.DATABASE_URL
+        self.inited = False
+        self.engine = db_helper.engine
         self.async_session = async_sessionmaker(
             self.engine,
             class_=AsyncSession,
@@ -71,37 +52,24 @@ class KBSQLiteDatabase:
 
     @asynccontextmanager
     async def get_db(self):
-        """获取数据库会话
-
-        用法:
-            async with kb_db.get_db() as session:
-                # 执行数据库操作
-                result = await session.execute(stmt)
-        """
+        """Yield a session bound to the shared database engine."""
         async with self.async_session() as session:
             yield session
 
     async def initialize(self) -> None:
-        """初始化数据库,创建表并配置 SQLite 参数"""
+        """Create the knowledge base tables behind the shared schema lock."""
         async with self.engine.begin() as conn:
-            if self._shared:
-                await conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SCHEMA_LOCK})
-            # 创建所有知识库相关表
+            await conn.execute(
+                text("SELECT pg_advisory_xact_lock(:key)"),
+                {"key": SCHEMA_LOCK},
+            )
             await conn.run_sync(BaseKBModel.metadata.create_all)
-
-            # 配置 SQLite 性能优化参数
-            if not self._shared:
-                await conn.execute(text("PRAGMA journal_mode=WAL"))
-                await conn.execute(text("PRAGMA optimize"))
             await conn.commit()
 
         self.inited = True
 
     async def migrate_to_v1(self) -> None:
-        """执行知识库数据库 v1 迁移
-
-        创建所有必要的索引以优化查询性能
-        """
+        """Create the indexes used by knowledge base queries."""
         async with self.get_db() as session:
             session: AsyncSession
             async with session.begin():
@@ -185,10 +153,8 @@ class KBSQLiteDatabase:
                 await session.commit()
 
     async def close(self) -> None:
-        """关闭数据库连接"""
-        if not self._shared:
-            await self.engine.dispose()
-        logger.info(f"知识库数据库已关闭: {self.db_path}")
+        """Report shutdown; the shared engine is owned by the bot core."""
+        logger.info(f"知识库数据库已关闭: {self.data_dir}")
 
     async def get_kb_by_id(self, kb_id: str) -> KnowledgeBase | None:
         """根据 ID 获取知识库"""
@@ -313,7 +279,7 @@ class KBSQLiteDatabase:
             return {}
 
         metadata_map: dict[str, dict] = {}
-        # SQLite 参数上限为 999，分片查询避免超限
+        # 分片查询，避免单条语句绑定参数过多
         chunk_size = 900
         doc_id_list = list(doc_ids)
 

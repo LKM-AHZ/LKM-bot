@@ -111,7 +111,9 @@ def _session_with_begin(execute_side_effect=None):
 
 async def _make_real_vec_db(tmp_path: Path, dim: int = 4) -> FaissVecDB:
     """Build a FaissVecDB backed by real DocumentStorage + EmbeddingStorage."""
-    doc_path = str(tmp_path / "doc.db")
+    from bot.core.utils.bot_path import get_bot_data_path
+
+    doc_path = str(Path(get_bot_data_path()) / "kb-tests" / tmp_path.name / "doc.db")
     index_path = str(tmp_path / "index.faiss")
 
     embedding_provider = MagicMock()

@@ -149,15 +149,16 @@ class LifeStore:
         ]
         async with self.db.get_db() as session:
             statement = (
-                upsert(PlatformMessageHistory, self.db.engine)
+                upsert(PlatformMessageHistory)
                 .values(values)
                 .on_conflict_do_nothing(
                     index_elements=["platform_id", "source_message_id"],
                 )
+                .returning(PlatformMessageHistory.id)
             )
             result = await session.execute(statement)
             await session.commit()
-            return max(int(result.rowcount or 0), 0)  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
+            return len(result.all())  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
 
     async def record_outbound(
         self,
@@ -243,7 +244,7 @@ class LifeStore:
         """
         async with self.db.get_db() as session:
             archived = col(PlatformMessageHistory.source_message_id).is_not(None)
-            ts_expr = json_value(col(PlatformMessageHistory.content), "$.life.ts", session)
+            ts_expr = json_value(col(PlatformMessageHistory.content), "$.life.ts")
             total = (
                 await session.execute(
                     select(func.count())
@@ -418,7 +419,7 @@ class LifeStore:
         if self.retention_days <= 0:
             return 0
         cutoff = int(time.time()) - self.retention_days * 86400
-        ts_expr = json_value(col(PlatformMessageHistory.content), "$.life.ts", self.db.engine)
+        ts_expr = json_value(col(PlatformMessageHistory.content), "$.life.ts")
         async with self.db.get_db() as session:
             result = await session.execute(
                 delete(PlatformMessageHistory).where(

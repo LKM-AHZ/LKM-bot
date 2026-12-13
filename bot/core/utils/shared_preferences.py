@@ -60,8 +60,6 @@ class SharedPreferences:
         self._write_queue: asyncio.Queue[_WriteOperation] | None = None
         self._writer_task: asyncio.Task[None] | None = None
         self._pending_writes: list[_WriteOperation] = []
-        self._warned_sync_read_unsupported = False
-        self._warned_sync_range_read_unsupported = False
 
         self._scheduler = BackgroundScheduler()
         self._scheduler.add_job(
@@ -319,18 +317,9 @@ class SharedPreferences:
         await self.initialize()
         if scope_id is None or key is None:
             return default
-        if self.db_helper.engine.dialect.name == "postgresql":
-            await self.flush()
-            preference = await self.db_helper.get_preference(scope, scope_id, key)
-            return deepcopy(preference.value["val"]) if preference else default
-        with self._cache_lock:
-            value = self._cache.get((scope, scope_id, key), _MISSING)
-            if value is not _MISSING:
-                return deepcopy(value)
+        await self.flush()
         preference = await self.db_helper.get_preference(scope, scope_id, key)
-        if preference is None:
-            return default
-        return deepcopy(preference.value["val"])
+        return deepcopy(preference.value["val"]) if preference else default
 
     @deprecated(version="4.0.0", reason="Use range_get_async() instead.")
     def range_get(
@@ -353,50 +342,17 @@ class SharedPreferences:
         Returns:
             Preferences matching the supplied filters.
         """
-        get_sync = getattr(self.db_helper, "get_preferences_sync", None)
-        if get_sync is None:
-            if not self._warned_sync_range_read_unsupported:
-                self._warned_sync_range_read_unsupported = True
-                logger.warning(
-                    "SharedPreferences sync range_get() is not supported by "
-                    "database backend %s; returning process-local values only. "
-                    "Use range_get_async() instead.",
-                    type(self.db_helper).__name__,
-                )
-            persisted: list[Preference] = []
-        else:
-            try:
-                persisted = get_sync(scope, scope_id, key)
-            except Exception as exc:
-                logger.warning(
-                    "SharedPreferences sync range_get() failed for %s/%s/%s: %s",
-                    scope,
-                    scope_id,
-                    key,
-                    exc,
-                )
-                persisted = []
-
-        if self.db_helper.engine.dialect.name == "postgresql":
-            return persisted
-        values = {
-            (preference.scope, preference.scope_id, preference.key): preference
-            for preference in persisted
-        }
-        with self._cache_lock:
-            for (cache_scope, cache_scope_id, cache_key), value in self._cache.items():
-                if (
-                    cache_scope == scope
-                    and (scope_id is None or cache_scope_id == scope_id)
-                    and (key is None or cache_key == key)
-                ):
-                    values[(cache_scope, cache_scope_id, cache_key)] = Preference(
-                        scope=cache_scope,
-                        scope_id=cache_scope_id,
-                        key=cache_key,
-                        value={"val": deepcopy(value)},
-                    )
-        return list(values.values())
+        try:
+            return self.db_helper.get_preferences_sync(scope, scope_id, key)
+        except Exception as exc:
+            logger.warning(
+                "SharedPreferences sync range_get() failed for %s/%s/%s: %s",
+                scope,
+                scope_id,
+                key,
+                exc,
+            )
+            return []
 
     async def range_get_async(
         self,
@@ -631,30 +587,12 @@ class SharedPreferences:
             )
         resolved_scope = scope or "unknown"
         resolved_scope_id = scope_id or "unknown"
-        if self.db_helper.engine.dialect.name == "postgresql":
-            stored = self.db_helper.get_preference_sync(resolved_scope, resolved_scope_id, key)
-            value = stored.get("val") if stored else None
-            return default if value is None else deepcopy(value)
-        with self._cache_lock:
-            value = self._cache.get((resolved_scope, resolved_scope_id, key), _MISSING)
-            if value is not _MISSING:
-                return default if value is None else deepcopy(value)
-        # Overlay miss: fall back to a point query through a dedicated
-        # synchronous database connection. This briefly blocks the calling
-        # thread (unavoidable for a synchronous API), but never touches the
-        # async connection pool, so it cannot deadlock the event loop.
-        get_sync = getattr(self.db_helper, "get_preference_sync", None)
-        if get_sync is None:
-            if not self._warned_sync_read_unsupported:
-                self._warned_sync_read_unsupported = True
-                logger.warning(
-                    "SharedPreferences sync get() is not supported by database "
-                    "backend %s; returning the default. Use get_async() instead.",
-                    type(self.db_helper).__name__,
-                )
-            return default
+        # Synchronous callers use the dedicated psycopg pool instead of the
+        # event-loop-owned pool, so this cannot deadlock the loop.
         try:
-            stored = get_sync(resolved_scope, resolved_scope_id, key)
+            stored = self.db_helper.get_preference_sync(
+                resolved_scope, resolved_scope_id, key
+            )
         except Exception as exc:
             logger.warning(
                 "SharedPreferences sync get() failed for %s/%s/%s: %s",

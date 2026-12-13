@@ -16,7 +16,7 @@ from bot.core.db import BaseDatabase
 from bot.dashboard.server import BotDashboard
 
 # docker stop 默认 10 秒后发送 SIGKILL，两段超时之和需小于它
-_HA = os.environ.get("LKM_BOT_HA", "").lower() in {"1", "true"} or os.environ.get("LKM_BOT_DATABASE_URL", "").startswith("postgresql")
+_HA = os.environ.get("LKM_BOT_HA", "").lower() in {"1", "true"}
 STOP_TIMEOUT = 75 if _HA else 5
 DASHBOARD_SHUTDOWN_TIMEOUT = 10 if _HA else 3
 

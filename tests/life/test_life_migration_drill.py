@@ -6,7 +6,7 @@ import pytest
 import pytest_asyncio
 
 from bot.core.db.po import PlatformMessageHistory
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.migration.drill import (
     ROLLBACK_LIMIT_SECONDS,
     build_synthetic_source,
@@ -18,7 +18,7 @@ UMO = "aiocqhttp:GroupMessage:9001"
 
 @pytest_asyncio.fixture
 async def database(tmp_path):
-    db = SQLiteDatabase(str(tmp_path / "life.db"))
+    db = make_test_database()
     await db.initialize()
     yield db
     await db.engine.dispose()

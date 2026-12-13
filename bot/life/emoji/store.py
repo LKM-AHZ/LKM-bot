@@ -51,14 +51,15 @@ class EmojiStore(CursorStoreMixin):
             return 0
         async with self.db.get_db() as session:
             result = await session.execute(
-                upsert(LifeEmoji, self.db.engine)
+                upsert(LifeEmoji)
                 .values(list(rows))
                 .on_conflict_do_nothing(
                     index_elements=["session_key", "sha256"],
                 )
+                .returning(LifeEmoji.id)
             )
             await session.commit()
-            return max(int(result.rowcount or 0), 0)  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
+            return len(result.all())  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
 
     async def get(self, emoji_id: int) -> dict[str, Any] | None:
         """Return one sticker row.
@@ -348,7 +349,7 @@ class EmojiStore(CursorStoreMixin):
         """
         async with self.db.get_db() as session:
             await session.execute(
-                upsert(LifeEmojiAxis, self.db.engine)
+                upsert(LifeEmojiAxis)
                 .values(
                     session_key=session_key,
                     sha256=sha256,

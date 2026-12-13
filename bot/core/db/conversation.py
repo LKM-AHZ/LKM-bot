@@ -14,7 +14,7 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import flag_modified
 from sqlmodel import col, delete, func, select, text, update
 
-from bot.core.db.dialect import begin_write, conversation_text, json_items, json_value
+from bot.core.db.dialect import begin_write, json_items, json_value
 from bot.core.db.po import (
     ConversationEvent,
     ConversationRead,
@@ -794,7 +794,7 @@ class ConversationStore:
             return []
 
         # Use one bound parameter even when a page contains entire session groups.
-        conversation_ids = json_items(json.dumps([conv.id for conv in conversations]), session, integers=True)
+        conversation_ids = json_items(json.dumps([conv.id for conv in conversations]), integers=True)
         token_usage = ConversationEvent.payload["token_usage"].as_integer()
         usage_query = (
             select(token_usage)
@@ -950,7 +950,7 @@ class ConversationStore:
                         ConversationEvent.conversation_ref == conv.id,
                         ConversationEvent.type == kind,
                         ConversationEvent.seq > start_event.seq,
-                        json_value(ConversationEvent.payload, f"$.{key}", session)
+                        json_value(ConversationEvent.payload, f"$.{key}")
                         == payload.get(key, ""),
                     )
                     .correlate(start_event)
@@ -992,18 +992,18 @@ class ConversationStore:
         # Unary + removes VARCHAR affinity so JSON expression indexes can match
         # the reference value, rather than only their conversation prefix.
         await session.execute(
-            conversation_text("""UPDATE conversation_events AS old INDEXED BY ix_context_plugin_live
+            text("""UPDATE conversation_events AS old
             SET payload=NULL
             WHERE old.conversation_ref=:owner AND old.type='context.rebased'
-              AND json_extract(old.payload,'$.origin')='plugin' AND old.payload IS NOT NULL
+              AND (old.payload::jsonb->>'origin')='plugin' AND old.payload IS NOT NULL
               AND old.seq < (SELECT seq FROM conversation_events
                   WHERE conversation_ref=:owner AND type='context.rebased'
                   ORDER BY seq DESC LIMIT 1)
               AND NOT EXISTS (
                   SELECT 1 FROM conversation_events AS context
-                  JOIN conversation_events AS started INDEXED BY ix_context_turn_started
+                  JOIN conversation_events AS started
                     ON started.conversation_ref=:owner AND started.type='turn.started'
-                   AND json_extract(started.payload,'$.base_leaf_event_id')=+context.event_id
+                   AND (started.payload::jsonb->>'base_leaf_event_id')=context.event_id
                   WHERE context.conversation_ref=:owner AND context.seq >= old.seq
                     AND context.seq < (SELECT seq FROM conversation_events
                         WHERE conversation_ref=:owner AND type='context.rebased'
@@ -1011,12 +1011,12 @@ class ConversationStore:
                     AND NOT EXISTS (
                         SELECT 1 FROM conversation_events AS finished
                         WHERE finished.conversation_ref=:owner AND finished.type='turn.finished'
-                          AND json_extract(finished.payload,'$.turn_id')=+started.event_id))
+                          AND (finished.payload::jsonb->>'turn_id')=started.event_id))
               AND NOT EXISTS (
                   SELECT 1 FROM conversation_events AS context
-                  JOIN conversation_events AS started INDEXED BY ix_context_request_started
+                  JOIN conversation_events AS started
                     ON started.conversation_ref=:owner AND started.type='request.started'
-                   AND json_extract(started.payload,'$.context_leaf_event_id')=+context.event_id
+                   AND (started.payload::jsonb->>'context_leaf_event_id')=context.event_id
                   WHERE context.conversation_ref=:owner AND context.seq >= old.seq
                     AND context.seq < (SELECT seq FROM conversation_events
                         WHERE conversation_ref=:owner AND type='context.rebased'
@@ -1024,8 +1024,8 @@ class ConversationStore:
                     AND NOT EXISTS (
                         SELECT 1 FROM conversation_events AS finished
                         WHERE finished.conversation_ref=:owner AND finished.type='request.finished'
-                          AND json_extract(finished.payload,'$.request_id')=+started.event_id))
-            """, session),
+                          AND (finished.payload::jsonb->>'request_id')=started.event_id))
+            """),
             {"owner": conv.id},
         )
 
@@ -1068,17 +1068,17 @@ class ConversationStore:
         async with self.db.get_db() as session:
             await begin_write(session)
             event_ids = {draft["event_id"] for draft in drafts if draft.get("event_id")}
-            # Bind one JSON array so large batches stay within SQLite's parameter limit.
-            ids = json_items(json.dumps(list(event_ids)), session)
+            # Bind one JSON array so large batches stay within the driver's parameter limit.
+            ids = json_items(json.dumps(list(event_ids)))
             metadata_columns = (
                 *conversation_revision_columns(),
-                conversation_text("""EXISTS (
-                    SELECT 1 FROM conversation_events INDEXED BY ix_context_plugin_live
+                text("""EXISTS (
+                    SELECT 1 FROM conversation_events
                     WHERE conversation_ref=conversations_v3.id
                       AND type='context.rebased'
-                      AND json_extract(payload,'$.origin')='plugin'
+                      AND (payload::jsonb->>'origin')='plugin'
                       AND payload IS NOT NULL
-                ) AS has_plugin_baseline""", session),
+                ) AS has_plugin_baseline"""),
             )
             if len(event_ids) == 1:
                 metadata_rows = (

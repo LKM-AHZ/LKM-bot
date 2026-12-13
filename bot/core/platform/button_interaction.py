@@ -4,12 +4,9 @@ import asyncio
 import hashlib
 import json
 import math
-import sqlite3
 import threading
 import time
-from contextlib import closing
 from copy import deepcopy
-from pathlib import Path
 
 from bot.core.db.sync_store import shared_state_connection
 from bot.core.message.components import JSONValue
@@ -34,35 +31,16 @@ class _ButtonCallbackRegistry:
 
     def __init__(self) -> None:
         self._cache: dict[str, tuple[str, JSONValue | None, float | None]] = {}
-        self._db_path: Path | None = None
         self._database_url: str | None = None
         self._lock = threading.RLock()
 
-    def configure(self, db_path: str | Path) -> None:
-        """Enable persistent callback lookup using LKMBot's SQLite database.
+    def configure(self, database_url: str) -> None:
+        """Enable persistent callback lookup in the shared PostgreSQL database.
 
         Args:
-            db_path: Path to the initialized LKMBot SQLite database.
+            database_url: Initialized LKMBot PostgreSQL URL.
         """
-        if str(db_path).startswith("postgresql"):
-            self._database_url = str(db_path)
-            return
-        resolved_path = Path(db_path)
-        with (
-            self._lock,
-            closing(sqlite3.connect(resolved_path, timeout=30)) as connection,
-        ):
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS button_callbacks ("
-                "token TEXT PRIMARY KEY, payload TEXT NOT NULL)"
-            )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS ix_button_callbacks_expiry "
-                "ON button_callbacks (json_extract(payload, '$.e')) "
-                "WHERE json_valid(payload) AND json_extract(payload, '$.e') IS NOT NULL"
-            )
-            connection.commit()
-            self._db_path = resolved_path
+        self._database_url = database_url
 
     def register(
         self, action_id: str, data: JSONValue | None, expires_at: float | None = None
@@ -79,7 +57,7 @@ class _ButtonCallbackRegistry:
 
         Raises:
             ValueError: If the payload is not JSON-compatible or expiry is not finite.
-            sqlite3.Error: If the callback cannot be persisted.
+            Exception: If the callback cannot be persisted.
         """
         callback_payload = {"i": action_id, "d": data}
         if expires_at is not None:
@@ -99,31 +77,20 @@ class _ButtonCallbackRegistry:
 
         token = hashlib.blake2s(payload.encode("utf-8"), digest_size=16).hexdigest()
         entry = (action_id, deepcopy(data), expires_at)
-        with self._lock:
-            db_path = self._db_path
-        cutoff = None
+        cutoff = time.time() - _EXPIRED_RETENTION_SECONDS
         if self._database_url:
+            # Publish the token only after committing it. A locked database must
+            # not hold the cache lock while other callbacks are being resolved.
             with shared_state_connection(self._database_url) as connection:
                 connection.execute(
                     "INSERT INTO button_callbacks(token,payload) VALUES (?,?) ON CONFLICT(token) DO NOTHING",
                     (token, payload),
                 )
-        if db_path is not None:
-            # Publish the token only after committing it. A locked database must
-            # not hold the cache lock while other callbacks are being resolved.
-            with closing(sqlite3.connect(db_path, timeout=30)) as connection:
                 connection.execute(
-                    "INSERT INTO button_callbacks(token, payload) VALUES (?, ?) "
-                    "ON CONFLICT(token) DO UPDATE SET payload = excluded.payload",
-                    (token, payload),
-                )
-                cutoff = time.time() - _EXPIRED_RETENTION_SECONDS
-                connection.execute(
-                    "DELETE FROM button_callbacks WHERE json_valid(payload) "
-                    "AND json_extract(payload, '$.e') < ?",
+                    "DELETE FROM button_callbacks "
+                    "WHERE (payload::jsonb->>'e')::double precision < ?",
                     (cutoff,),
                 )
-                connection.commit()
         with self._lock:
             self._cache[token] = entry
             if cutoff is not None:
@@ -155,19 +122,15 @@ class _ButtonCallbackRegistry:
         """
         with self._lock:
             cached = self._cache.get(token)
-            db_path = self._db_path
         if cached is None:
             row = None
             if self._database_url:
                 with shared_state_connection(self._database_url) as connection:
-                    stored = connection.execute("SELECT payload FROM button_callbacks WHERE token=?", (token,)).fetchone()
-                    row = (stored["payload"],) if stored else None
-            if db_path is not None:
-                with closing(sqlite3.connect(db_path, timeout=30)) as connection:
-                    row = connection.execute(
-                        "SELECT payload FROM button_callbacks WHERE token = ?",
+                    stored = connection.execute(
+                        "SELECT payload FROM button_callbacks WHERE token=?",
                         (token,),
                     ).fetchone()
+                    row = (stored["payload"],) if stored else None
             if row is None:
                 raise ValueError("Unknown LKMBot button callback token.")
             try:
@@ -196,36 +159,16 @@ class _ButtonCallbackRegistry:
 _button_callback_registry = _ButtonCallbackRegistry()
 
 
-def configure_button_callback_registry(db_path: str | Path) -> None:
-    """Persist callbacks separately from the asynchronous application database.
+def configure_button_callback_registry(database_url: str) -> None:
+    """Persist callbacks in the shared PostgreSQL database.
 
-    Rendering buttons is synchronous. Sharing the main database can block its
-    event loop while waiting for an asynchronous transaction to release a write
-    lock. Existing tokens are copied so buttons remain valid across upgrades.
+    Rendering buttons is synchronous, so the registry uses its own synchronous
+    psycopg pool instead of waiting on an asynchronous transaction.
 
     Args:
-        db_path: Path to LKMBot's SQLite database.
+        database_url: Initialized LKMBot PostgreSQL URL.
     """
-    if str(db_path).startswith("postgresql"):
-        _button_callback_registry.configure(db_path)
-        return
-    main_db_path = Path(db_path)
-    callback_db_path = main_db_path.with_name(
-        f"{main_db_path.stem}_button_callbacks.db"
-    )
-    _button_callback_registry.configure(callback_db_path)
-    with closing(sqlite3.connect(callback_db_path, timeout=30)) as connection:
-        connection.execute("ATTACH DATABASE ? AS legacy", (str(main_db_path),))
-        legacy_table = connection.execute(
-            "SELECT 1 FROM legacy.sqlite_master "
-            "WHERE type = 'table' AND name = 'button_callbacks'"
-        ).fetchone()
-        if legacy_table is not None:
-            connection.execute(
-                "INSERT OR IGNORE INTO button_callbacks(token, payload) "
-                "SELECT token, payload FROM legacy.button_callbacks"
-            )
-            connection.commit()
+    _button_callback_registry.configure(database_url)
 
 
 def encode_button_callback(
@@ -295,7 +238,7 @@ async def encode_button_callback_async(
 
     Raises:
         ValueError: If the callback data, action ID, or expiry is invalid.
-        sqlite3.Error: If the callback cannot be persisted.
+        Exception: If the callback cannot be persisted.
     """
     return await asyncio.to_thread(
         encode_button_callback, action_id, data, expires_at=expires_at
@@ -316,7 +259,7 @@ async def decode_button_callback_async(
 
     Raises:
         ValueError: If the payload is unknown, invalid, or expired.
-        sqlite3.Error: If the stored callback cannot be read.
+        Exception: If the stored callback cannot be read.
     """
     return await asyncio.to_thread(
         decode_button_callback, payload, allow_expired=allow_expired

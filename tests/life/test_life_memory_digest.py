@@ -9,7 +9,7 @@ import time
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import MemoryDigestConfig
 from bot.life.memory.digest import DigestBuilder
 from bot.life.memory.importer import MemoryImporter
@@ -44,7 +44,7 @@ def _messages(count: int, start: int, gap: int = 60) -> list[dict]:
 
 @pytest_asyncio.fixture
 async def store(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     memory = MemoryStore(database)
     await memory.ensure_schema()

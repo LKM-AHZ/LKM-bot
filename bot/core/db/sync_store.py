@@ -36,9 +36,6 @@ class StateConnection:
         Returns:
             A mapping result, preserving fetchone semantics.
         """
-        if statement == "BEGIN IMMEDIATE":
-            self.connection.execute(text("SELECT pg_advisory_xact_lock(5497563461952942083)"))
-            return None
         if not isinstance(parameters, dict):
             pieces = statement.split("?")
             if len(pieces) != len(parameters) + 1:

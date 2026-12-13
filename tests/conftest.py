@@ -34,6 +34,35 @@ _test_root = TemporaryDirectory(prefix="bot-pytest-")
 _test_env = pytest.MonkeyPatch()
 _test_env.setenv("BOT_ROOT", _test_root.name)
 
+# PostgreSQL is the only runtime backend. Resolve a test server (or a
+# throwaway docker instance) and pin ``LKM_BOT_DATABASE_URL`` before any
+# ``bot.*`` module import constructs its global ``db_helper``.
+from tests import pg_support  # noqa: E402
+from tests._pg_bootstrap import resolve_admin_url  # noqa: E402
+
+_ADMIN_URL = resolve_admin_url()
+if _ADMIN_URL:
+    pg_support.configure(_ADMIN_URL)
+    os.environ["LKM_BOT_DATABASE_URL"] = _ADMIN_URL
+    pg_support.ensure_template()
+    _global_db = pg_support.clone_database()
+    os.environ["LKM_BOT_DATABASE_URL"] = pg_support.url_for(
+        pg_support.database_name(_global_db)
+    )
+    import bot.core  # noqa: E402
+
+    _previous_helper = bot.core.db_helper
+    bot.core.db_helper = _global_db
+    for _module in list(sys.modules.values()):
+        if getattr(_module, "db_helper", None) is _previous_helper:
+            _module.db_helper = _global_db
+    del _previous_helper, _module
+else:
+    os.environ.setdefault(
+        "LKM_BOT_DATABASE_URL",
+        "postgresql+psycopg://unavailable:unavailable@127.0.0.1:1/lkm_bot_unavailable",
+    )
+
 
 # ============================================================
 # 测试收集和排序
@@ -106,6 +135,8 @@ def pytest_sessionfinish():
     """Release pooled connections before Windows removes the isolated data root."""
     if core := sys.modules.get("bot.core"):
         asyncio.run(core.db_helper.engine.dispose())
+    if pg_support.available():
+        pg_support.shutdown()
 
 
 # ============================================================
@@ -212,12 +243,6 @@ def temp_config_file(temp_data_dir: Path) -> Path:
     }
     config_path.write_text(json.dumps(default_config, indent=2), encoding="utf-8")
     return config_path
-
-
-@pytest.fixture
-def temp_db_file(temp_data_dir: Path) -> Path:
-    """创建临时数据库文件路径。"""
-    return temp_data_dir / "test.db"
 
 
 # ============================================================
@@ -339,18 +364,38 @@ def main_agent_build_config():
 # ============================================================
 
 
-@pytest_asyncio.fixture
-async def temp_db(temp_db_file: Path):
-    """创建临时数据库实例。"""
-    from bot.core.db.sqlite import SQLiteDatabase
+def _require_pg() -> None:
+    if not pg_support.available():
+        pytest.skip(
+            "PostgreSQL test database unavailable; set LKM_BOT_TEST_DATABASE_URL "
+            "or LKM_TEST_PG_AUTOSTART=1"
+        )
 
-    db = SQLiteDatabase(str(temp_db_file))
+
+@pytest.fixture(autouse=True)
+def _drop_pg_clones():
+    """Drop the cloned databases created by one test when it finishes."""
+    before = pg_support.snapshot() if pg_support.available() else set()
+    yield
+    if pg_support.available():
+        pg_support.drop_since(before)
+
+
+@pytest_asyncio.fixture
+async def temp_db():
+    """创建一个独立克隆的 PostgreSQL 数据库实例。"""
+    _require_pg()
+    db = pg_support.clone_database()
     try:
         yield db
     finally:
         await db.engine.dispose()
-        if temp_db_file.exists():
-            temp_db_file.unlink()
+
+
+@pytest_asyncio.fixture
+async def pg_db(temp_db):
+    """Alias of ``temp_db`` with the PostgreSQL-first name used by new tests."""
+    return temp_db
 
 
 # ============================================================
@@ -429,6 +474,6 @@ def provider_request():
 
 @pytest_asyncio.fixture
 async def database(temp_db):
-    """Provide an initialized SQLite database for event-storage tests."""
+    """Provide an initialized PostgreSQL database for event-storage tests."""
     await temp_db.initialize()
     return temp_db

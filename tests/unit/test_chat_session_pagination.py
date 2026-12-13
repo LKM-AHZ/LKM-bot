@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 
 from bot.core.db.po import ChatUIProject, PlatformSession, SessionProjectRelation
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.core.platform_message_history_mgr import PlatformMessageHistoryManager
 from bot.dashboard.api import open_api
 from bot.dashboard.api.auth import AuthContext
@@ -18,7 +18,7 @@ from bot.dashboard.services.open_api_service import OpenApiService
 async def test_dashboard_session_pages_reach_older_sessions_and_preserve_scope(
     tmp_path,
 ):
-    db = SQLiteDatabase(str(tmp_path / "sessions.db"))
+    db = make_test_database()
     await db.initialize()
     timestamp = datetime(2026, 1, 1, tzinfo=UTC)
     async with db.get_db() as session:

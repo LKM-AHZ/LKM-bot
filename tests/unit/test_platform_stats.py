@@ -1,4 +1,4 @@
-"""Tests for SQLiteDatabase.get_platform_stats aggregation and return types."""
+"""Tests for get_platform_stats aggregation and return types."""
 
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from bot.core.db.po import PlatformStat
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 
 
 @pytest.mark.asyncio
@@ -14,7 +14,7 @@ async def test_get_platform_stats_aggregates_counts_and_returns_models(
     tmp_path: Path,
 ) -> None:
     """Verify get_platform_stats returns aggregated PlatformStat instances."""
-    db = SQLiteDatabase(str(tmp_path / "stats.db"))
+    db = make_test_database()
     await db.initialize()
     try:
         now = datetime.now().replace(minute=0, second=0, microsecond=0)

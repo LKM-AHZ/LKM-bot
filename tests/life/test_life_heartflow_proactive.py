@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import IdleConfig, LifeConfig
 from bot.life.heartflow.idle import TalkState
 from bot.life.heartflow.proactive import ProactiveService
@@ -41,7 +41,7 @@ class FakeSender:
 
 @pytest_asyncio.fixture
 async def service(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "talk.db"))
+    database = make_test_database()
     await database.initialize()
     life_config = LifeConfig(enabled=True)
     life_config.scope.mode = "all"
@@ -159,7 +159,7 @@ async def test_daily_cap_stops_the_round(service):
 
 @pytest.mark.asyncio
 async def test_disabled_service_never_sends(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "off.db"))
+    database = make_test_database()
     await database.initialize()
     sender = FakeSender()
     instance = ProactiveService(
@@ -179,7 +179,7 @@ async def test_disabled_service_never_sends(tmp_path):
 
 @pytest.mark.asyncio
 async def test_missing_provider_skips_the_round(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "nollm.db"))
+    database = make_test_database()
     await database.initialize()
     sender = FakeSender()
     instance = ProactiveService(
@@ -199,7 +199,7 @@ async def test_missing_provider_skips_the_round(tmp_path):
 
 @pytest.mark.asyncio
 async def test_failed_send_is_not_recorded_as_sent(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "fail.db"))
+    database = make_test_database()
     await database.initialize()
     life_config = LifeConfig(enabled=True)
     life_config.scope.mode = "all"
@@ -229,7 +229,7 @@ async def test_failed_send_is_not_recorded_as_sent(tmp_path):
 
 @pytest.mark.asyncio
 async def test_scope_outside_the_allowlist_is_skipped(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "scope.db"))
+    database = make_test_database()
     await database.initialize()
     life_config = LifeConfig(enabled=True)
     sender = FakeSender()

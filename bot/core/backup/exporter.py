@@ -184,12 +184,12 @@ class BotExporter:
                         kb_dir = Path(kb_helper.kb_dir)
                         kb_targets.append((kb_id, kb_helper, kb_name, kb_dir))
 
-                    kb_db_path = getattr(
-                        getattr(self.kb_manager, "kb_db", None), "db_path", None
+                    kb_data_dir = getattr(
+                        getattr(self.kb_manager, "kb_db", None), "data_dir", None
                     )
                     kb_root = (
-                        Path(kb_db_path).parent
-                        if isinstance(kb_db_path, (str, Path))
+                        Path(kb_data_dir)
+                        if isinstance(kb_data_dir, (str, Path))
                         else Path(get_bot_knowledge_base_path())
                     )
                     for kb_record in kb_meta_data.get("knowledge_bases", []):
@@ -395,13 +395,14 @@ class BotExporter:
             else None
         )
         doc_db_path = resolved_kb_dir / "doc.db" if resolved_kb_dir else None
-        if doc_db_path is None or not doc_db_path.is_file():
+        if doc_db_path is None:
             if expect_documents:
-                raise FileNotFoundError(
-                    f"Missing knowledge base document store: {doc_db_path}"
-                )
+                raise FileNotFoundError("Missing knowledge base directory")
             return {"documents": []}
 
+        # The documents live in a PostgreSQL schema keyed by the collection
+        # path, so the same path string resolves the store even when the KB
+        # instance itself was not loaded.
         from bot.core.db.vec_db.faiss_impl.document_storage import DocumentStorage
 
         temp_storage = DocumentStorage(str(doc_db_path))
@@ -413,6 +414,12 @@ class BotExporter:
                 limit=None,
             )
             return {"documents": docs}
+        except Exception:
+            if expect_documents:
+                raise FileNotFoundError(
+                    f"Missing knowledge base document store: {doc_db_path}"
+                )
+            return {"documents": []}
         finally:
             await temp_storage.close()
 

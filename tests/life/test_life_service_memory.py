@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import LifeConfig
 from bot.life.service import LifeService, set_life_service
 
@@ -58,7 +58,7 @@ class FakeContext:
 
 @pytest_asyncio.fixture
 async def db(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     yield database
     await database.engine.dispose()

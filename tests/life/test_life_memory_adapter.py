@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import MemoryConfig
 from bot.life.memory.adapter import MemoryAdapter
 
@@ -50,7 +50,7 @@ class FakeRequest:
 
 @pytest_asyncio.fixture
 async def adapter(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     config = MemoryConfig(enabled=True)
     memory = MemoryAdapter(
@@ -67,7 +67,7 @@ async def adapter(tmp_path):
 
 @pytest.mark.asyncio
 async def test_runtime_is_off_until_initialized(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "off.db"))
+    database = make_test_database()
     await database.initialize()
     memory = MemoryAdapter(
         context=FakeContext(),

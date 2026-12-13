@@ -8,7 +8,7 @@ import time
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import ExpressionConfig
 from bot.life.expression.learn import ExpressionLearner
 from bot.life.expression.store import ExpressionStore
@@ -39,7 +39,7 @@ def _message(text: str, ts: int, group_id: str | None = "1") -> dict:
 
 @pytest_asyncio.fixture
 async def store(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     expressions = ExpressionStore(database)
     await expressions.ensure_schema()

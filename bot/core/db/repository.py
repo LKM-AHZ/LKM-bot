@@ -1,15 +1,11 @@
 import asyncio
-import json
-import sqlite3
 import threading
 import typing as T
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 from deprecated import deprecated
-from sqlalchemy import CursorResult, Row, bindparam, case, event, literal, not_
-from sqlalchemy.dialects.sqlite import dialect as sqlite_dialect
+from sqlalchemy import CursorResult, Row, bindparam, case, literal, not_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, delete, desc, func, or_, select, text, update
 
@@ -17,12 +13,10 @@ from bot.core.db import BaseDatabase
 from bot.core.db.conversation import main_conversation_filter
 from bot.core.db.dialect import (
     begin_write,
-    conversation_text,
     json_items,
     json_value,
     upsert,
 )
-from bot.core.db.migration.migra_conversation_events import migrate_conversations
 from bot.core.db.po import (
     ApiKey,
     Attachment,
@@ -40,7 +34,6 @@ from bot.core.db.po import (
     Preference,
     ProviderStat,
     SessionProjectRelation,
-    SQLModel,
     UmoAlias,
     UmoSender,
     WebChatThread,
@@ -82,17 +75,16 @@ def _webchat_session_title_match(keyword: str):
     )
 
 
-def _conversation_content_match(keyword: str, engine=None):
+def _conversation_content_match(keyword: str):
     """Search only effective branch payloads, including inherited rebase content.
 
     Args:
         keyword: User-supplied literal search substring.
 
     Returns:
-        A correlated, parameterized SQLite expression.
+        A correlated, parameterized PostgreSQL expression.
     """
-    if engine is not None and engine.dialect.name == "postgresql":
-        return text("""EXISTS (
+    return text("""EXISTS (
             WITH branch AS (
                 SELECT e.type, e.payload::jsonb AS payload FROM conversation_events e
                 WHERE e.conversation_ref=conversations_v3.id
@@ -120,229 +112,17 @@ def _conversation_content_match(keyword: str, engine=None):
                 FROM raw_messages WHERE NOT coalesce((body->>'_no_save')::boolean,false)
             ) SELECT 1 FROM searchable WHERE metadata LIKE :pattern OR content LIKE :pattern
         )""").bindparams(bindparam("pattern", f"%{keyword}%", unique=True))
-    return text("""EXISTS (
-        WITH branch AS (
-            SELECT e.type, e.payload FROM conversation_events e
-            JOIN conversation_events tip ON tip.conversation_ref = conversations_v3.id
-              AND tip.seq = (SELECT seq FROM conversation_events
-                  WHERE conversation_ref = conversations_v3.id
-                    AND type IN ('message.appended', 'context.rebased')
-                  ORDER BY seq DESC LIMIT 1)
-            WHERE e.conversation_ref = conversations_v3.id
-              AND e.seq <= tip.seq
-              AND e.seq >= coalesce((SELECT seq FROM conversation_events
-                  WHERE conversation_ref = conversations_v3.id AND type = 'context.rebased'
-                    AND seq <= tip.seq ORDER BY seq DESC LIMIT 1), 0)
-        ), raw_messages AS (
-            SELECT CASE branch.type WHEN 'message.appended' THEN item.value
-                   ELSE json_extract(item.value, '$.message') END AS body
-            FROM branch, json_each(CASE branch.type WHEN 'message.appended'
-                THEN json_array(json_extract(payload, '$.message'))
-                ELSE json_extract(payload, '$.messages') END) AS item
-            WHERE branch.type='context.rebased' OR
-                (branch.type='message.appended' AND
-                 coalesce(json_extract(payload, '$.include_in_context'), 1))
-        ), searchable AS (
-            SELECT json_remove(body, '$._no_save', '$.content') AS metadata,
-                CASE json_type(body, '$.content') WHEN 'array' THEN (
-                    SELECT json_group_array(CASE part.type WHEN 'object'
-                        THEN json(json_remove(part.value, '$._no_save'))
-                        ELSE part.value END)
-                    FROM json_each(body, '$.content') AS part
-                    WHERE CASE part.type WHEN 'object'
-                        THEN NOT coalesce(json_extract(part.value, '$._no_save'), 0)
-                        ELSE 1 END
-                ) ELSE json_extract(body, '$.content') END AS content
-            FROM raw_messages WHERE NOT coalesce(json_extract(body, '$._no_save'), 0)
-        )
-        SELECT 1 FROM searchable WHERE metadata LIKE :pattern OR content LIKE :pattern
-            OR metadata LIKE :escaped OR content LIKE :escaped
-    )""").bindparams(
-        bindparam("pattern", f"%{keyword}%", unique=True),
-        bindparam(
-            "escaped", f"%{json.dumps(keyword, ensure_ascii=True)[1:-1]}%", unique=True
-        ),
-    )
 
 
-class SQLiteDatabase(BaseDatabase):
-    def __init__(self, db_path: str) -> None:
-        self.db_path = db_path
-        self.DATABASE_URL = f"sqlite+aiosqlite:///{db_path}"
-        self.inited = False
-        self._initialize_lock = asyncio.Lock()
-        super().__init__()
-
-        @event.listens_for(self.engine.sync_engine, "connect")
-        def configure_sqlite_connection(connection, _record):
-            """Apply per-connection SQLite integrity, durability, and memory PRAGMAs."""
-            cursor = connection.cursor()
-            try:
-                cursor.execute("PRAGMA foreign_keys=ON")
-                cursor.execute("PRAGMA busy_timeout=30000")
-                cursor.execute("PRAGMA synchronous=NORMAL")
-                cursor.execute("PRAGMA temp_store=MEMORY")
-                # Negative cache_size sets KiB (~8 MiB); positive values count 4 KiB pages.
-                cursor.execute("PRAGMA cache_size=-8000")
-                # Leave file caching to the OS page cache so memory stays reclaimable.
-                cursor.execute("PRAGMA mmap_size=0")
-            finally:
-                cursor.close()
-
+class RepositoryDatabase(BaseDatabase):
     async def initialize(self) -> None:
-        """Serialize schema migration before allowing application traffic."""
+        """Serialize schema initialization before allowing application traffic."""
         async with self._initialize_lock:
             await self._initialize_schema()
 
     async def _initialize_schema(self) -> None:
-        """Initialize the database by creating tables if they do not exist."""
-        async with self.engine.begin() as conn:
-            await conn.run_sync(
-                lambda sync_conn: SQLModel.metadata.create_all(
-                    sync_conn,
-                    tables=[
-                        table
-                        for name, table in SQLModel.metadata.tables.items()
-                        if name != "conversations"
-                    ],
-                )
-            )
-            await conn.execute(text("PRAGMA journal_mode=WAL"))
-            await conn.execute(text("PRAGMA optimize"))
-            await self._ensure_persona_columns(conn)
-            await self._ensure_platform_message_history_event_columns(conn)
-            await self._ensure_chatui_project_workspace_columns(conn)
-            # The table-level unique constraint already provides an index for UMO
-            # lookups. Older schemas also created this redundant explicit index.
-            await conn.execute(text("DROP INDEX IF EXISTS ix_umo_aliases_umo"))
-            await conn.commit()
-        await migrate_conversations(self.conversation_store)
-        self.inited = True
-
-    async def _ensure_persona_columns(self, conn) -> None:
-        """Ensure legacy personas tables have all expected forward-compatible columns.
-
-        Args:
-            conn: Initialization transaction.
-        """
-        result = await conn.execute(text("PRAGMA table_info(personas)"))
-        columns = {row[1] for row in result.fetchall()}
-
-        for column, ddl in (
-            ("folder_id", "VARCHAR(36) DEFAULT NULL"),
-            ("sort_order", "INTEGER DEFAULT 0"),
-            ("skills", "JSON"),
-            ("custom_error_message", "TEXT"),
-        ):
-            if column not in columns:
-                await conn.execute(
-                    text(f"ALTER TABLE personas ADD COLUMN {column} {ddl}")
-                )
-
-    async def _ensure_platform_message_history_event_columns(self, conn) -> None:
-        """Migrate WebChat associations from legacy markers to event identities.
-
-        Args:
-            conn: Initialization transaction.
-        """
-        table_columns: dict[str, set[str]] = {}
-        for table, old, new in (
-            ("platform_message_history", "llm_checkpoint_id", "turn_id"),
-            ("webchat_threads", "base_checkpoint_id", "base_event_id"),
-        ):
-            columns = {
-                row[1]
-                for row in (
-                    await conn.execute(text(f"PRAGMA table_info({table})"))
-                ).all()
-            }
-            table_columns[table] = columns
-            if old in columns and new not in columns:
-                await conn.execute(
-                    text(f"ALTER TABLE {table} RENAME COLUMN {old} TO {new}")
-                )
-            elif new not in columns:
-                await conn.execute(
-                    text(f"ALTER TABLE {table} ADD COLUMN {new} VARCHAR")
-                )
-        pmh_columns = table_columns["platform_message_history"]
-        if "is_active" not in pmh_columns:
-            await conn.execute(
-                text(
-                    "ALTER TABLE platform_message_history ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT 1"
-                )
-            )
-        if "context_event_id" not in pmh_columns:
-            await conn.execute(
-                text(
-                    "ALTER TABLE platform_message_history ADD COLUMN context_event_id VARCHAR"
-                )
-            )
-        await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_platform_message_history_turn_id ON platform_message_history (turn_id)"
-            )
-        )
-        await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_platform_message_history_context_event_id ON platform_message_history (context_event_id)"
-            )
-        )
-        await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_platform_message_history_platform_user_id ON platform_message_history (platform_id, user_id, id)"
-            )
-        )
-        for name, ddl in (
-            (
-                "source_message_id",
-                "ALTER TABLE platform_message_history ADD COLUMN source_message_id VARCHAR(255) DEFAULT NULL",
-            ),
-            (
-                "life_batch",
-                "ALTER TABLE platform_message_history ADD COLUMN life_batch VARCHAR(64) DEFAULT NULL",
-            ),
-        ):
-            if name not in pmh_columns:
-                await conn.execute(text(ddl))
-        await conn.execute(
-            text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS uix_platform_message_history_source ON platform_message_history (platform_id, source_message_id)"
-            )
-        )
-        await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_platform_message_history_life_batch ON platform_message_history (life_batch)"
-            )
-        )
-
-    async def _ensure_chatui_project_workspace_columns(self, conn) -> None:
-        """Ensure chatui_projects has workspace configuration columns."""
-        result = await conn.execute(text("PRAGMA table_info(chatui_projects)"))
-        columns = {row[1] for row in result.fetchall()}
-
-        if "workspace_type" not in columns:
-            await conn.execute(
-                text(
-                    "ALTER TABLE chatui_projects "
-                    "ADD COLUMN workspace_type VARCHAR(32) NOT NULL DEFAULT 'session'"
-                )
-            )
-        if "workspace_path" not in columns:
-            await conn.execute(
-                text("ALTER TABLE chatui_projects ADD COLUMN workspace_path VARCHAR")
-            )
-        await conn.execute(
-            text(
-                "UPDATE chatui_projects SET "
-                "workspace_type = CASE "
-                "WHEN LOWER(workspace_type) = 'custom' THEN 'project' "
-                "ELSE workspace_type END, "
-                "workspace_path = NULL "
-                "WHERE SUBSTR(creator, 1, 8) = 'api_key:' "
-                "AND (LOWER(workspace_type) = 'custom' OR workspace_path IS NOT NULL)"
-            )
-        )
+        """Create or upgrade the backing schema (implemented by the backend)."""
+        raise NotImplementedError
 
     # ====
     # Platform Statistics
@@ -579,7 +359,7 @@ class SQLiteDatabase(BaseDatabase):
                         col(ConversationV3.title).ilike(f"%{search_query}%"),
                         col(ConversationV3.umo).ilike(f"%{search_query}%"),
                         col(ConversationV3.conversation_id).ilike(f"%{search_query}%"),
-                        _conversation_content_match(search_query, self.engine),
+                        _conversation_content_match(search_query),
                         _webchat_session_title_match(search_query),
                     )
                 )
@@ -588,7 +368,7 @@ class SQLiteDatabase(BaseDatabase):
                 conditions.append(
                     or_(
                         col(ConversationV3.title).ilike(f"%{keyword_query}%"),
-                        _conversation_content_match(keyword_query, self.engine),
+                        _conversation_content_match(keyword_query),
                         _webchat_session_title_match(keyword_query),
                     )
                 )
@@ -714,27 +494,7 @@ class SQLiteDatabase(BaseDatabase):
                     .offset(offset)
                     .limit(page_size)
                 )
-            if (
-                self.engine.dialect.name == "sqlite"
-                and not group_by_session
-                and sort_by == "created_at"
-                and (len(platforms) > 1 or len(platform_ids or []) > 1)
-            ):
-                compiled = result_query.compile(
-                    dialect=sqlite_dialect(paramstyle="named"),
-                    compile_kwargs={"render_postcompile": True},
-                )
-                indexed_sql = compiled.string.replace(
-                    "FROM conversations_v3",
-                    "FROM conversations_v3 INDEXED BY ix_conversations_v3_created_id",
-                    1,
-                )
-                result_query = select(ConversationV3).from_statement(
-                    text(indexed_sql).columns(*ConversationV3.__table__.columns)
-                )
-                result = await session.execute(result_query, compiled.params)
-            else:
-                result = await session.execute(result_query)
+            result = await session.execute(result_query)
             conversations = await self.conversation_store.read_results(
                 session, result.scalars().all(), include_history
             )
@@ -966,14 +726,14 @@ class SQLiteDatabase(BaseDatabase):
                         )
                         .scalar_subquery()
                     )
-                    baseline_messages = json_items(ConversationEvent.payload, session, path="$.messages")
+                    baseline_messages = json_items(ConversationEvent.payload, path="$.messages")
                     baseline_role = (
                         select(
-                            json_value(baseline_messages.c.value, "$.message.role", session)
+                            json_value(baseline_messages.c.value, "$.message.role")
                         )
                         .where(
                             ~func.coalesce(
-                                json_value(baseline_messages.c.value, "$.message._no_save", session),
+                                json_value(baseline_messages.c.value, "$.message._no_save"),
                                 False,
                             )
                         )
@@ -1033,14 +793,14 @@ class SQLiteDatabase(BaseDatabase):
                         # Older databases may have an automatic snapshot for this position.
                         snapshot_id = (
                             await session.execute(
-                                conversation_text("""SELECT event_id FROM conversation_events
+                                text("""SELECT event_id FROM conversation_events
                                     WHERE conversation_ref=(SELECT conversation_ref
                                         FROM conversation_events WHERE event_id=:turn_id)
                                       AND type='context.rebased'
-                                      AND json_extract(payload,'$.reason')='snapshot'
-                                      AND json_extract(payload,'$.origin')='system'
-                                      AND json_extract(payload,'$.source_event_id')=:source
-                                    ORDER BY seq DESC LIMIT 1""", session),
+                                      AND (payload::jsonb->>'reason')='snapshot'
+                                      AND (payload::jsonb->>'origin')='system'
+                                      AND (payload::jsonb->>'source_event_id')=:source
+                                    ORDER BY seq DESC LIMIT 1"""),
                                 {
                                     "turn_id": turn_id,
                                     "source": new_history.context_event_id,
@@ -1778,7 +1538,7 @@ class SQLiteDatabase(BaseDatabase):
         async with self.get_db() as session:
             session: AsyncSession
             async with session.begin():
-                statement = upsert(Preference, self.engine).values(scope=scope, scope_id=scope_id, key=key, value=value)
+                statement = upsert(Preference).values(scope=scope, scope_id=scope_id, key=key, value=value)
                 statement = statement.on_conflict_do_update(index_elements=["scope", "scope_id", "key"], set_={"value": statement.excluded.value}).returning(Preference)
                 return (await session.execute(statement)).scalar_one()
 
@@ -1793,97 +1553,6 @@ class SQLiteDatabase(BaseDatabase):
             )
             result = await session.execute(query)
             return result.scalar_one_or_none()
-
-    def get_preference_sync(
-        self,
-        scope: str,
-        scope_id: str,
-        key: str,
-    ) -> dict | None:
-        """Synchronous point query for a single preference value.
-
-        Uses a dedicated stdlib sqlite3 connection instead of the async
-        SQLAlchemy pool, so deprecated synchronous SharedPreferences APIs never
-        wait on (or deadlock against) the event-loop-owned pool. The database
-        runs in WAL mode, so this short index lookup can read concurrently with
-        the async writer.
-
-        Args:
-            scope: Preference scope.
-            scope_id: Identifier within the preference scope.
-            key: Preference key.
-
-        Returns:
-            The stored value dict (e.g. ``{"val": ...}``), or None if missing.
-        """
-        conn = sqlite3.connect(Path(self.db_path), timeout=30)
-        try:
-            row = conn.execute(
-                "SELECT value FROM preferences "
-                "WHERE scope = ? AND scope_id = ? AND key = ?",
-                (scope, scope_id, key),
-            ).fetchone()
-            if row is None:
-                return None
-            value = row[0]
-            return (
-                json.loads(value)
-                if isinstance(value, (str, bytes, bytearray))
-                else value
-            )
-        finally:
-            conn.close()
-
-    def get_preferences_sync(
-        self,
-        scope: str,
-        scope_id: str | None = None,
-        key: str | None = None,
-    ) -> list[Preference]:
-        """Synchronously query preferences within a scope.
-
-        This compatibility path uses a dedicated sqlite3 connection instead of
-        the async SQLAlchemy pool. It only loads the range explicitly requested
-        by the deprecated synchronous API and is never called during startup.
-
-        Args:
-            scope: Preference scope to query.
-            scope_id: Optional identifier within the scope.
-            key: Optional preference key.
-
-        Returns:
-            Preferences matching the supplied filters.
-        """
-        query = "SELECT scope, scope_id, key, value FROM preferences WHERE scope = ?"
-        params: list[str] = [scope]
-        if scope_id is not None:
-            query += " AND scope_id = ?"
-            params.append(scope_id)
-        if key is not None:
-            query += " AND key = ?"
-            params.append(key)
-
-        conn = sqlite3.connect(Path(self.db_path), timeout=30)
-        try:
-            rows = conn.execute(query, params).fetchall()
-            preferences = []
-            for row_scope, row_scope_id, row_key, row_value in rows:
-                value = (
-                    json.loads(row_value)
-                    if isinstance(row_value, (str, bytes, bytearray))
-                    else row_value
-                )
-                preferences.append(
-                    Preference(
-                        scope=row_scope,
-                        scope_id=row_scope_id,
-                        key=row_key,
-                        value=value,
-                    )
-                )
-            return preferences
-        finally:
-            conn.close()
 
     async def get_preferences(self, scope=None, scope_id=None, key=None):
         """Get preferences, optionally filtered by scope, scope ID, or key."""
@@ -2483,7 +2152,7 @@ class SQLiteDatabase(BaseDatabase):
             Persisted UMO alias record.
         """
         now = datetime.now(UTC)
-        statement = upsert(UmoAlias, self.engine).values(
+        statement = upsert(UmoAlias).values(
             umo=umo,
             creator_sender_id=creator_sender_id,
             auto_name=auto_name,
@@ -2523,7 +2192,7 @@ class SQLiteDatabase(BaseDatabase):
             auto_name: Name discovered from the inbound platform message.
         """
         now = datetime.now(UTC)
-        statement = upsert(UmoAlias, self.engine).values(
+        statement = upsert(UmoAlias).values(
             umo=umo,
             creator_sender_id=creator_sender_id,
             auto_name=auto_name,
@@ -2585,7 +2254,7 @@ class SQLiteDatabase(BaseDatabase):
         if not sender_id:
             return
         now = datetime.now(UTC)
-        statement = upsert(UmoSender, self.engine).values(
+        statement = upsert(UmoSender).values(
             umo=umo,
             sender_id=sender_id,
             sender_name=sender_name,
@@ -2647,7 +2316,7 @@ class SQLiteDatabase(BaseDatabase):
                 )
             )
         # Derive the instance ID from UMO; deduplicate before limiting results.
-        position = func.strpos if self.engine.dialect.name == "postgresql" else func.instr
+        position = func.strpos
         platform_id = func.substr(UmoSender.umo, 1, position(col(UmoSender.umo) + ":", ":") - 1)
         ranked = query.with_only_columns(
             col(UmoSender.id),
@@ -2898,8 +2567,8 @@ class SQLiteDatabase(BaseDatabase):
                 )
                 if job_id:
                     job.job_id = job_id
-                if job_id and self.engine.dialect.name == "postgresql":
-                    statement = upsert(CronJob, self.engine).values(**job.model_dump(exclude={"id"})).on_conflict_do_nothing(index_elements=["job_id"])
+                if job_id:
+                    statement = upsert(CronJob).values(**job.model_dump(exclude={"id"})).on_conflict_do_nothing(index_elements=["job_id"])
                     await session.execute(statement)
                     return (await session.execute(select(CronJob).where(CronJob.job_id == job_id))).scalar_one()
                 session.add(job)

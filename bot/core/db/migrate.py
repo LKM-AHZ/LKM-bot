@@ -11,8 +11,6 @@ async def main():
     """Initialize the configured database and close its connection pool."""
     os.environ["LKM_BOT_MIGRATE_ON_START"] = "true"
     database = create_database(DATABASE_URL)
-    if database.engine.dialect.name != "postgresql":
-        raise ValueError("Bot migration jobs require a PostgreSQL database")
     try:
         await database.initialize()
     finally:

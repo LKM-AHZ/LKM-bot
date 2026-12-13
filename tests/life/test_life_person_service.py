@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import LifeConfig, PersonConfig
 from bot.life.person.service import PersonService, infer_category
 
@@ -54,7 +54,7 @@ def _message(sender_id: str, name: str, ts: int | None = None) -> SimpleNamespac
 
 @pytest_asyncio.fixture
 async def service(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     life_config = LifeConfig(enabled=True)
     life_config.scope.mode = "all"
@@ -177,7 +177,7 @@ async def test_forget_fact_and_person(service):
 
 @pytest.mark.asyncio
 async def test_scope_blocks_other_sessions(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "scoped.db"))
+    database = make_test_database()
     await database.initialize()
     life_config = LifeConfig(enabled=True)
     life_config.scope.enabled_umos = ["aiocqhttp:GroupMessage:other"]

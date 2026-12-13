@@ -58,7 +58,7 @@ class Lease:
         try:
             if not await self.client.set(self.name, self.token, nx=True, px=self.ttl_s*1000):
                 return False
-            if self.engine is not None and self.engine.dialect.name == "postgresql":
+            if self.engine is not None:
                 async with asyncio.timeout(5):
                     self._fence_engine = create_async_engine(self.engine.url, poolclass=NullPool, connect_args={"connect_timeout": 3})
                     self._connection = await self._fence_engine.connect()

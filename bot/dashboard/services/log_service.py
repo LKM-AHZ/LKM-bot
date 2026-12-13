@@ -201,11 +201,9 @@ class LogService:
                     {"name": "disk_logs", "reason": type(exc).__name__}
                 )
             history = []
-            trace_path = Path(self.config.get("trace_db_path") or "logs/traces.db")
-            if not trace_path.is_absolute():
-                trace_path = data_dir / trace_path
-            # Do not create a database, enable tracing, or change trace settings.
-            if trace_path.is_file():
+            # Do not enable tracing or change trace settings; only read what
+            # the shared bot_trace schema already holds.
+            if manifest["trace_enabled"]:
                 try:
                     store = get_trace_store(self.config)
                     page = store.list_traces(
@@ -235,7 +233,7 @@ class LogService:
                     manifest["skipped"].append(
                         {"name": "traces/history.jsonl", "reason": type(exc).__name__}
                     )
-            elif not manifest["trace_enabled"]:
+            else:
                 manifest["trace_history"]["status"] = "disabled_no_history"
             needed_bytes = 0
             for path in log_files:

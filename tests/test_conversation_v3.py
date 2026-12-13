@@ -15,7 +15,7 @@ from bot.core.db.po import (
     ConversationV3,
     PlatformMessageHistory,
 )
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 
 
 @pytest.mark.asyncio
@@ -77,7 +77,7 @@ async def test_plugin_manager_entrypoint_isolates_explicit_conversations(databas
 
 @pytest.mark.asyncio
 async def test_migration_drops_old_table_and_preserves_checkpoint_links(tmp_path):
-    db = SQLiteDatabase(str(tmp_path / "migration.db"))
+    db = make_test_database()
     async with db.engine.begin() as connection:
         await connection.run_sync(ConversationV2.__table__.create)
         await connection.execute(
@@ -175,7 +175,7 @@ async def test_webchat_edit_preserves_original_branch_and_side_thread(database):
 
 @pytest.mark.asyncio
 async def test_failed_migration_keeps_legacy_data_and_can_retry(tmp_path, monkeypatch):
-    db = SQLiteDatabase(str(tmp_path / "rollback.db"))
+    db = make_test_database()
     async with db.engine.begin() as connection:
         await connection.run_sync(ConversationV2.__table__.create)
     original = [{"role": "user", "content": "must survive"}]

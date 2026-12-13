@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import EmojiConfig
 from bot.life.emoji.collect import EmojiCollector
 from bot.life.emoji.store import EmojiStore
@@ -41,7 +41,7 @@ def _message(refs: list[str], text: str, ts: int) -> dict:
 
 @pytest_asyncio.fixture
 async def store(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     emoji = EmojiStore(database)
     await emoji.ensure_schema()

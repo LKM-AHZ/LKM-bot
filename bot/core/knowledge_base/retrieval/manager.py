@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from bot import logger
 from bot.core.db.vec_db.base import Result
-from bot.core.knowledge_base.kb_db_sqlite import KBSQLiteDatabase
+from bot.core.knowledge_base.kb_db import KBDatabase
 from bot.core.knowledge_base.retrieval.rank_fusion import RankFusion
 from bot.core.knowledge_base.retrieval.sparse_retriever import SparseRetriever
 from bot.core.provider.provider import RerankProvider
@@ -166,7 +166,7 @@ class RetrievalManager:
         self,
         sparse_retriever: SparseRetriever,
         rank_fusion: RankFusion,
-        kb_db: KBSQLiteDatabase,
+        kb_db: KBDatabase,
         *,
         rerank_auth_cooldown_seconds: float = DEFAULT_RERANK_AUTH_COOLDOWN_SECONDS,
         rerank_auth_max_cooldown_seconds: float = DEFAULT_RERANK_AUTH_MAX_COOLDOWN_SECONDS,

@@ -10,14 +10,15 @@ from bot.core.utils.trace_store import MAX_FRAME_BYTES, QUEUE_BYTES, TraceStore
 
 
 @pytest.mark.parametrize("body_bytes", [32, 1536 * 1024])
-def test_trace_queue_limits_bytes_without_frame_count_cap(tmp_path, monkeypatch, body_bytes):
+def test_trace_queue_limits_bytes_without_frame_count_cap(monkeypatch, body_bytes):
     """Admit over 1024 small frames while bounding large frames by 128 MiB.
 
     Args:
-        tmp_path: Isolated database directory.
         monkeypatch: Pytest patch manager.
         body_bytes: Payload length used to exercise small bursts or byte capacity.
     """
+    from tests.pg_support import make_test_database
+
     release = threading.Event()
     original_run = TraceStore._run
 
@@ -27,7 +28,7 @@ def test_trace_queue_limits_bytes_without_frame_count_cap(tmp_path, monkeypatch,
         original_run(self)
 
     monkeypatch.setattr(TraceStore, "_run", delayed_run)
-    store = TraceStore(tmp_path / "traces.db", {})
+    store = TraceStore(make_test_database().DATABASE_URL, {})
     now = str(time.time_ns())
     packet = {
         "trace": {

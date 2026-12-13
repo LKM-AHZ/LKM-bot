@@ -8,7 +8,7 @@ import time
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.emoji.store import EmojiStore
 
 SESSION = "aiocqhttp:GroupMessage:1"
@@ -16,7 +16,7 @@ SESSION = "aiocqhttp:GroupMessage:1"
 
 @pytest_asyncio.fixture
 async def store(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     emoji = EmojiStore(database)
     await emoji.ensure_schema()
@@ -122,7 +122,7 @@ async def test_bump_usage_and_delete_returns_paths(store):
 @pytest.mark.asyncio
 async def test_cursor_stats_and_prune(tmp_path):
     store_path = tmp_path / "life.db"
-    database = SQLiteDatabase(str(store_path))
+    database = make_test_database()
     await database.initialize()
     emoji = EmojiStore(database)
     await emoji.ensure_schema()

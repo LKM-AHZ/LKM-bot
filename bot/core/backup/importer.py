@@ -255,10 +255,10 @@ class BotImporter:
         if kb_root_dir is not None:
             self.kb_root_dir = kb_root_dir
         else:
-            kb_db_path = getattr(getattr(kb_manager, "kb_db", None), "db_path", None)
+            kb_data_dir = getattr(getattr(kb_manager, "kb_db", None), "data_dir", None)
             self.kb_root_dir = (
-                str(Path(kb_db_path).parent)
-                if isinstance(kb_db_path, (str, Path))
+                str(kb_data_dir)
+                if isinstance(kb_data_dir, (str, Path))
                 else get_bot_knowledge_base_path()
             )
 
@@ -868,7 +868,6 @@ class BotImporter:
 
         imported: dict[str, int] = {}
 
-        from sqlalchemy import text
 
         from bot.core.db.dialect import begin_write
         from bot.core.db.migration.migra_conversation_events import (
@@ -941,8 +940,6 @@ class BotImporter:
         async with self.main_db.get_db() as session:
             async with session.begin():
                 await begin_write(session)
-                if session.get_bind().dialect.name == "sqlite":
-                    await session.execute(text("PRAGMA defer_foreign_keys=ON"))
                 if clear_existing:
                     await self._clear_main_db(session=session)
                 if "conversations" in data:

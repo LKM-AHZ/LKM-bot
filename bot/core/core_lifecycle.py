@@ -16,7 +16,6 @@ import threading
 import time
 import traceback
 from asyncio import Queue
-from pathlib import Path
 from typing import cast
 
 from bot.api import logger, sp
@@ -191,20 +190,21 @@ class BotCoreLifecycle:
 
         await self._check_backend_link()
 
-        if self.db.engine.dialect.name == "postgresql":
+        if os.environ.get("LKM_BOT_HA", "").lower() in {"1", "true"}:
             from bot.core.distributed.runtime import enabled, redis_client
 
             if not enabled():
-                raise RuntimeError("PostgreSQL bot deployments require shared Redis")
+                raise RuntimeError("HA bot deployments require shared Redis")
             if len(os.environ.get("LKM_BOT_DASHBOARD_JWT_SECRET", "")) < 32:
-                raise RuntimeError("HA bot deployments require a shared dashboard JWT secret of at least 32 characters")
+                raise RuntimeError(
+                    "HA bot deployments require a shared dashboard JWT secret "
+                    "of at least 32 characters"
+                )
             await redis_client().ping()
         await self.db.initialize()
-        button_callback_db_path = self.db.DATABASE_URL if self.db.engine.dialect.name == "postgresql" else getattr(self.db, "db_path", None)
-        if isinstance(button_callback_db_path, (str, Path)):
-            await asyncio.to_thread(
-                configure_button_callback_registry, button_callback_db_path
-            )
+        await asyncio.to_thread(
+            configure_button_callback_registry, self.db.DATABASE_URL
+        )
         if sp.db_helper is self.db:
             await sp.initialize()
 

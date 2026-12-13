@@ -18,7 +18,7 @@ import yaml
 
 from bot.api.star import ServiceRequirement, requires_services, service_contract
 from bot.core import resource_settings
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.core.resource_settings import SETTINGS_SCOPE
 from bot.core.star import star_manager as star_manager_module
 from bot.core.star.context import Context
@@ -452,7 +452,7 @@ def local_updater(plugin_manager_pm):
 
 @pytest_asyncio.fixture
 async def resource_preferences(tmp_path, monkeypatch):
-    database = SQLiteDatabase(str(tmp_path / "preferences.db"))
+    database = make_test_database()
     await database.initialize()
     preferences = SharedPreferences(database, json_storage_path=tmp_path / "old.json")
     monkeypatch.setattr(star_manager_module, "sp", preferences)

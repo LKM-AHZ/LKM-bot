@@ -286,11 +286,12 @@ class ExpressionStore(CursorStoreMixin):
             return 0
         async with self.db.get_db() as session:
             result = await session.execute(
-                upsert(LifeExpression, self.db.engine)
+                upsert(LifeExpression)
                 .values(list(rows))
                 .on_conflict_do_nothing(
                     index_elements=["session_key", "checksum"],
                 )
+                .returning(LifeExpression.id)
             )
             await session.commit()
-            return max(int(result.rowcount or 0), 0)  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount
+            return len(result.all())  # ty: ignore[unresolved-attribute]  # CursorResult exposes rowcount

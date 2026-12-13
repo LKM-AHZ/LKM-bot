@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import PersonaConfig
 from bot.life.persona.store import PersonaStore
 
@@ -14,7 +14,7 @@ PERSONA = "persona-a"
 
 @pytest_asyncio.fixture
 async def store(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     persona = PersonaStore(database, PersonaConfig(enabled=True))
     await persona.ensure_schema()

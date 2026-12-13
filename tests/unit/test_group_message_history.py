@@ -7,7 +7,7 @@ import pytest
 from bot.core.bot_agent_runtime.tools.message_tools import (
     GetGroupMessageHistoryTool,
 )
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.core.message.components import File, Image, Plain, Record, Video
 from bot.core.message.message_event_result import MessageChain
 from bot.core.platform.message_type import MessageType
@@ -31,7 +31,7 @@ def _parse_history_csv(result: str) -> tuple[list[dict[str, str]], dict[str, str
 @pytest.mark.asyncio
 async def test_group_message_history_retains_latest_rows_and_safe_parts(tmp_path):
     """Persist normalized components and retain only the configured row count."""
-    db = SQLiteDatabase(str(tmp_path / "history.db"))
+    db = make_test_database()
     manager = PlatformMessageHistoryManager(db)
     umo = "test:GroupMessage:group-1"
 
@@ -88,7 +88,7 @@ async def test_get_group_message_history_searches_and_paginates_current_group(
     tmp_path,
 ):
     """Search history while excluding the current triggering group message."""
-    db = SQLiteDatabase(str(tmp_path / "history-tool.db"))
+    db = make_test_database()
     manager = PlatformMessageHistoryManager(db)
     umo = "test:GroupMessage:group-1"
 
@@ -193,7 +193,7 @@ async def test_get_group_message_history_searches_and_paginates_current_group(
 @pytest.mark.asyncio
 async def test_get_group_message_history_marks_duplicate_names_in_csv(tmp_path):
     """Add a short sender ID only when a display name belongs to multiple users."""
-    db = SQLiteDatabase(str(tmp_path / "duplicate-names.db"))
+    db = make_test_database()
     manager = PlatformMessageHistoryManager(db)
     umo = "test:GroupMessage:group-1"
 

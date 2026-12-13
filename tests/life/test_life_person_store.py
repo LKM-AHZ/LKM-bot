@@ -7,7 +7,7 @@ import time
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import PersonConfig
 from bot.life.person.names import clean_name, derive_person_id, normalize_name
 from bot.life.person.store import PersonStore
@@ -17,7 +17,7 @@ SESSION = "aiocqhttp:GroupMessage:1"
 
 @pytest_asyncio.fixture
 async def store(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     person = PersonStore(database, PersonConfig(relation_increment=1.0))
     await person.ensure_schema()

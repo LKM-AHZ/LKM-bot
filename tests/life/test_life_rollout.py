@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import HeartFlowConfig, LifeConfig
 from bot.life.heartflow.runtime import (
     ACTION_CONTINUE,
@@ -139,7 +139,7 @@ def _row(
 
 @pytest_asyncio.fixture
 async def database(tmp_path):
-    db = SQLiteDatabase(str(tmp_path / "life.db"))
+    db = make_test_database()
     await db.initialize()
     yield db
     await db.engine.dispose()

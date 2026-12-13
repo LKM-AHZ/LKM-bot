@@ -4,7 +4,8 @@ The bot should be stopped while a real import runs: the importer records row-id
 watermarks for rollback and concurrent writes could fall inside the window.
 
 Examples:
-    python scripts/life/migrate.py inspect --source /srv/maibot
+    LKM_BOT_DATABASE_URL=postgresql+psycopg://... \
+        python scripts/life/migrate.py inspect --source /srv/maibot
     python scripts/life/migrate.py preview --source /srv/maibot \
         --umo aiocqhttp:GroupMessage:1
     python scripts/life/migrate.py import --source /srv/maibot \
@@ -18,6 +19,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,13 +27,17 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from bot.core.db.sqlite import SQLiteDatabase  # noqa: E402
+from bot.core.db import create_database  # noqa: E402
 from bot.life.migration.service import MigrationService  # noqa: E402
 
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", default="data/data_v4.db", help="Path to data_v4.db")
+    parser.add_argument(
+        "--database-url",
+        default=os.environ.get("LKM_BOT_DATABASE_URL", ""),
+        help="PostgreSQL URL (defaults to LKM_BOT_DATABASE_URL)",
+    )
     parser.add_argument(
         "--data-dir",
         default="data/life",
@@ -170,7 +176,7 @@ async def _run(args: argparse.Namespace) -> int:
     Returns:
         Process exit code.
     """
-    database = SQLiteDatabase(str(args.db))
+    database = create_database(args.database_url)
     await database.initialize()
     try:
         service = MigrationService(database, args.data_dir, timezone=args.timezone)

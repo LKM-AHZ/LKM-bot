@@ -7,7 +7,7 @@ import time
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.store import LifeStore
 
 
@@ -31,7 +31,7 @@ def _row(message_id: str, ts: int | None = None) -> dict:
 
 @pytest_asyncio.fixture
 async def db(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     yield database
     await database.engine.dispose()

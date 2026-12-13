@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 
 from bot.core.db.vec_db.base import Result
-from bot.core.knowledge_base.kb_db_sqlite import KBSQLiteDatabase
+from bot.core.knowledge_base.kb_db import KBDatabase
 from bot.core.knowledge_base.retrieval.sparse_retriever import SparseResult
 
 
@@ -34,7 +34,7 @@ class RankFusion:
 
     def __init__(
         self,
-        kb_db: KBSQLiteDatabase,
+        kb_db: KBDatabase,
         k: int = 60,
         dense_weight: float = 0.9,
     ) -> None:

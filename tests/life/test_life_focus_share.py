@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from bot.core.db.sqlite import SQLiteDatabase
+from tests.pg_support import make_test_database
 from bot.life.config import FocusConfig
 from bot.life.heartflow.focus.service import FocusService
 from bot.life.ingest import IngestedMessage
@@ -31,7 +31,7 @@ def _message(umo: str, text: str, ts: int = 100) -> IngestedMessage:
 
 @pytest_asyncio.fixture
 async def focus(tmp_path):
-    database = SQLiteDatabase(str(tmp_path / "life.db"))
+    database = make_test_database()
     await database.initialize()
     config = FocusConfig(enabled=True, share_groups=[[A, B]])
     service = FocusService(database, config, life_config=None)

@@ -89,13 +89,17 @@ class StorageCleaner:
             files = self._collect_cache_files()
             primary_path = self._temp_dir
         elif target == self.TARGET_TRACES:
-            primary_path = self._resolve_log_path(
-                self._get_optional_str("trace_db_path"),
-                default_relative_path="logs/traces.db",
-            )
-            files = {
-                Path(str(primary_path) + suffix)
-                for suffix in ("", "-wal", "-shm", "-journal")
+            from bot.core.utils.trace_store import get_trace_store
+
+            try:
+                size_bytes = get_trace_store(self._config).storage_bytes()
+            except Exception:
+                size_bytes = 0
+            return {
+                "size_bytes": size_bytes,
+                "file_count": 0,
+                "path": "bot_trace",
+                "exists": True,
             }
         else:
             raise ValueError(f"Unsupported cleanup target: {target}")
@@ -113,14 +117,12 @@ class StorageCleaner:
             from bot.core.utils.trace_store import get_trace_store
 
             before = self._build_status(target)
-            removed_traces = 0
-            if before["size_bytes"]:
-                store = get_trace_store(self._config)
-                if store.path.resolve() != Path(before["path"]).resolve():
-                    raise ValueError(
-                        "Restart LKMBot after changing the trace database path before cleaning history."
-                    )
-                removed_traces = store.clear_history()["removed_traces"]
+            store = get_trace_store(self._config)
+            removed_traces = (
+                store.clear_history()["removed_traces"]
+                if before["size_bytes"]
+                else 0
+            )
             after = self._build_status(target)
             return {
                 "removed_bytes": max(0, before["size_bytes"] - after["size_bytes"]),
@@ -199,19 +201,10 @@ class StorageCleaner:
         files = set(self._iter_files(self._data_dir / "logs"))
         for log_path in self._configured_log_paths():
             files.update(self._iter_log_family_files(log_path))
-        trace_path = self._resolve_log_path(
-            self._get_optional_str("trace_db_path"),
-            default_relative_path="logs/traces.db",
-        ).resolve()
-        protected = {
-            Path(str(trace_path) + suffix)
-            for suffix in ("", "-wal", "-shm", "-journal")
-        }
         candidates = set()
         for path in files:
             if (
-                path.resolve() in protected
-                or path.suffix in {".db", ".sqlite", ".sqlite3"}
+                path.suffix in {".db", ".sqlite", ".sqlite3"}
                 or path.name.endswith(("-wal", "-shm", "-journal"))
             ):
                 continue
@@ -248,15 +241,7 @@ class StorageCleaner:
             if extra_file.is_file():
                 files.add(extra_file)
 
-        trace_path = self._resolve_log_path(
-            self._get_optional_str("trace_db_path"),
-            default_relative_path="logs/traces.db",
-        )
-        protected = {
-            Path(str(trace_path) + suffix).resolve()
-            for suffix in ("", "-wal", "-shm", "-journal")
-        }
-        return {path for path in files if path.resolve() not in protected}
+        return files
 
     def _log_file_configs(self) -> list[LogFileConfig]:
         return [

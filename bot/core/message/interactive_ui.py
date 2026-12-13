@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sqlite3
 import time
 import uuid
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from bot.core.config.default import DATABASE_URL, DB_PATH
+from bot.core.config.default import DATABASE_URL
+from bot.core.db.dialect import CONVERSATION_WRITE_LOCK
 from bot.core.db.sync_store import shared_state_connection
 from bot.core.message.components import InteractiveView
 from bot.core.message.message_event_result import MessageChain
@@ -234,23 +234,17 @@ async def emit_view(event: BotMessageEvent, module: str, result: ViewResult) -> 
 class ViewStore:
     """Persist view snapshots and reserve callbacks across workers."""
 
-    def __init__(self, path: Path | None = None):
-        self.path = path if path is not None else Path(DB_PATH)
-        self.database_url = DATABASE_URL if path is None and DATABASE_URL.startswith("postgresql") else None
+    def __init__(self, database_url: str | None = None):
+        self.database_url = database_url or DATABASE_URL
 
     @contextmanager
     def connect(self):
-        """Open a connection to the main SQLite database.
+        """Open a shared PostgreSQL state transaction.
 
         Yields:
-            A connection with dictionary-style rows, closed on exit.
+            A connection with dictionary-style rows, committed on exit.
         """
-        if self.database_url:
-            with shared_state_connection(self.database_url) as db:
-                yield db
-            return
-        with closing(sqlite3.connect(self.path, timeout=30)) as db, db:
-            db.row_factory = sqlite3.Row
+        with shared_state_connection(self.database_url) as db:
             yield db
 
     def create(
@@ -368,7 +362,10 @@ class ViewStore:
         """
         encoded = json.dumps(request.model_dump(), sort_keys=True, ensure_ascii=False)
         with self.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "SELECT pg_advisory_xact_lock(?)",
+                (CONVERSATION_WRITE_LOCK,),
+            )
             previous = db.execute(
                 "SELECT * FROM interactive_view_actions WHERE view_id=? AND id=?",
                 (view_id, request.interaction_id),
@@ -433,7 +430,10 @@ class ViewStore:
             A replayable action receipt.
         """
         with self.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "SELECT pg_advisory_xact_lock(?)",
+                (CONVERSATION_WRITE_LOCK,),
+            )
             previous = db.execute(
                 "SELECT result FROM interactive_view_actions WHERE view_id=? AND id=?",
                 (view_id, interaction_id),
