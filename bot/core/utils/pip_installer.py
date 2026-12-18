@@ -6,6 +6,7 @@ import importlib.metadata as importlib_metadata
 import importlib.util
 import locale
 import logging
+import ntpath
 import os
 import re
 import shlex
@@ -36,6 +37,8 @@ from bot.core.utils.runtime_env import (
 logger = logging.getLogger("bot")
 
 _SITE_PACKAGES_IMPORT_LOCK = threading.RLock()
+_WINDOWS_UNC_PATH_PREFIXES = ("\\\\?\\UNC\\", "\\??\\UNC\\")
+_WINDOWS_EXTENDED_PATH_PREFIXES = ("\\\\?\\", "\\??\\")
 _PIP_FAILURE_PATTERNS = {
     "error_prefix": re.compile(r"^\s*error:", re.IGNORECASE),
     "user_requested": re.compile(r"\bthe user requested\b", re.IGNORECASE),
@@ -256,6 +259,83 @@ async def _run_subprocess_streaming(
         raise
 
     return result_code, list(output_lines)
+
+
+def _normalize_windows_native_build_path(path: str) -> str:
+    """Normalize a Windows path returned by native APIs or sys.executable.
+
+    Extended UNC prefixes are converted back to the standard ``\\server`` form,
+    other extended prefixes are stripped, and the remaining path is normalized.
+    """
+    normalized = path.replace("/", "\\")
+
+    # Extended UNC: \\?\UNC\server\share\... -> \\server\share\...
+    for prefix in _WINDOWS_UNC_PATH_PREFIXES:
+        if normalized.startswith(prefix):
+            return ntpath.normpath(f"\\\\{normalized[len(prefix) :]}")
+
+    # Other extended prefixes are stripped before normalizing the path.
+    for prefix in _WINDOWS_EXTENDED_PATH_PREFIXES:
+        if normalized.startswith(prefix):
+            normalized = normalized[len(prefix) :]
+            break
+
+    return ntpath.normpath(normalized)
+
+
+def _get_case_insensitive_env_value(
+    env: Mapping[str, str],
+    upper_to_key: Mapping[str, str],
+    name: str,
+) -> str | None:
+    direct = env.get(name)
+    if direct is not None:
+        return direct
+
+    existing_key = upper_to_key.get(name.upper())
+    if existing_key is not None:
+        return env.get(existing_key)
+
+    return None
+
+
+def _build_packaged_windows_runtime_build_env(
+    *,
+    base_env: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    if sys.platform != "win32" or not is_packaged_desktop_runtime():
+        return {}
+
+    base_env = os.environ if base_env is None else base_env
+
+    runtime_executable = _normalize_windows_native_build_path(sys.executable)
+    runtime_dir = ntpath.dirname(runtime_executable)
+    if not runtime_dir:
+        return {}
+
+    include_dir = _normalize_windows_native_build_path(
+        ntpath.join(runtime_dir, "include")
+    )
+    libs_dir = _normalize_windows_native_build_path(ntpath.join(runtime_dir, "libs"))
+    include_exists = os.path.isdir(include_dir)
+    libs_exists = os.path.isdir(libs_dir)
+
+    if not (include_exists or libs_exists):
+        return {}
+
+    upper_to_key = {key.upper(): key for key in base_env}
+    env_updates: dict[str, str] = {}
+
+    if include_exists:
+        existing = _get_case_insensitive_env_value(base_env, upper_to_key, "INCLUDE")
+        env_updates["INCLUDE"] = (
+            f"{include_dir};{existing}" if existing else include_dir
+        )
+    if libs_exists:
+        existing = _get_case_insensitive_env_value(base_env, upper_to_key, "LIB")
+        env_updates["LIB"] = f"{libs_dir};{existing}" if existing else libs_dir
+
+    return env_updates
 
 
 def _matches_pip_failure_pattern(line: str, *pattern_names: str) -> bool:
@@ -541,7 +621,7 @@ def _has_loaded_c_extension(module_name: str) -> bool:
         if mod is None:
             continue
         mod_file = getattr(mod, "__file__", "") or ""
-        if os.path.splitext(mod_file)[1].lower() == ".so":
+        if os.path.splitext(mod_file)[1].lower() in (".pyd", ".so"):
             return True
     return False
 
@@ -946,6 +1026,7 @@ class PipInstaller:
 
         python_executable = sys.executable
         env = dict(os.environ)
+        env.update(_build_packaged_windows_runtime_build_env(base_env=env))
         env.setdefault("PYTHONUNBUFFERED", "1")
         env.setdefault("NO_COLOR", "1")
 

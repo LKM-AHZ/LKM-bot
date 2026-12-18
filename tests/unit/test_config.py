@@ -89,9 +89,12 @@ class TestBotConfigLoad:
         assert config.provider_settings["enable"] is False
 
 
+    @pytest.mark.parametrize("system", ["Windows", "Linux", "Darwin"])
     @pytest.mark.parametrize("scope", [None, "none", "workspace", "host"])
-    def test_local_defaults_preserve_existing_policies(self, temp_config_path, scope):
-        defaults = get_local_permission_defaults()
+    def test_local_defaults_preserve_existing_policies(
+        self, temp_config_path, system, scope
+    ):
+        defaults = get_local_permission_defaults(system)
         existing = {"member": {"filesystem_scope": scope}} if scope else {}
         if scope:
             Path(temp_config_path).write_text(
@@ -116,7 +119,7 @@ class TestBotConfigLoad:
             ]["computer_use_local_permissions"]
             == expected
         )
-        assert defaults == get_local_permission_defaults()
+        assert defaults == get_local_permission_defaults(system)
 
     def test_first_deploy_flag(self, temp_config_path, minimal_default_config):
         """Test first_deploy flag is set for new config."""

@@ -372,6 +372,7 @@ class StatService:
 
             if "system" in requested:
                 try:
+                    # psutil's Windows extension requires a string rather than a Path.
                     disk = await asyncio.to_thread(
                         psutil.disk_usage, str(Path(get_bot_data_path()))
                     )

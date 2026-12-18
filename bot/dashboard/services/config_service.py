@@ -304,7 +304,7 @@ def validate_config(
         }
         validate(data, meta_all)
         provider_settings = data.get("provider_settings", {})
-        defaults = get_local_permission_defaults()
+        defaults = get_local_permission_defaults(runtime.get("os") if runtime else None)
         permissions = (
             provider_settings.get("computer_use_local_permissions", {})
             if isinstance(provider_settings, dict)
@@ -342,6 +342,17 @@ def validate_config(
                     is False
                 ):
                     policy["allow_network"] = False
+                if (
+                    runtime is not None
+                    and runtime["os"] == "windows"
+                    and scope == "host"
+                    and policy.get("allow_execution", defaults[role]["allow_execution"])
+                    and not policy.get("allow_network", defaults[role]["allow_network"])
+                ):
+                    errors.append(
+                        f"Local permission {role}: Windows Local isolation supports workspace scope only; "
+                        "host access with networking disabled is unavailable."
+                    )
 
     else:
         validate(data, schema)

@@ -13,6 +13,7 @@ import time
 import uuid
 from _thread import LockType
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO, cast
@@ -32,10 +33,12 @@ from bot.core.bot_agent_runtime.computer.process_sandbox import (
     SandboxTimeoutError,
     create_process_sandbox,
 )
+from bot.core.bot_agent_runtime.computer.windows_job import WindowsProcessJob
 from bot.core.utils.bot_path import (
     get_bot_root,
     get_bot_system_tmp_path,
 )
+from bot.core.utils.runtime_env import resolve_windows_shell
 
 from ..olayer import FileSystemComponent, PythonComponent, ShellComponent
 from .base import ComputerBooter
@@ -91,14 +94,31 @@ def _decode_bytes_with_fallback(
         return ""
 
     preferred = locale.getpreferredencoding(False) or "utf-8"
+    attempted_encodings: list[str] = []
 
-    for encoding in filter(
-        None, [preferred_encoding, "utf-8", "utf-8-sig", preferred]
-    ):
+    def _try_decode(encoding: str) -> str | None:
+        normalized = encoding.lower()
+        if normalized in attempted_encodings:
+            return None
+        attempted_encodings.append(normalized)
         try:
             return output.decode(encoding)
         except (LookupError, UnicodeDecodeError):
-            continue
+            return None
+
+    for encoding in filter(None, [preferred_encoding, "utf-8", "utf-8-sig"]):
+        if decoded := _try_decode(encoding):
+            return decoded
+
+    if os.name == "nt":
+        # Native commands use the Windows system code page. Python children
+        # are forced to UTF-8 by the callers above, so prefer the system code
+        # page here instead of guessing GBK for every non-UTF-8 byte sequence.
+        for encoding in (preferred, "mbcs", "cp936", "gbk", "gb18030"):
+            if decoded := _try_decode(encoding):
+                return decoded
+    elif decoded := _try_decode(preferred):
+        return decoded
 
     return output.decode("utf-8", errors="replace")
 
@@ -127,6 +147,7 @@ class _LocalShellSession:
     reader_task: asyncio.Task[None]
     wait_task: asyncio.Task[int]
     permission_check: Callable[[], bool] | None = None
+    windows_job: WindowsProcessJob | None = None
     timeout_task: asyncio.Task[None] | None = None
     cursor: int = 0
     timed_out: bool = False
@@ -163,22 +184,43 @@ class LocalShellComponent(ShellComponent):
             run_env = os.environ.copy()
             if env:
                 run_env.update({str(k): str(v) for k, v in env.items()})
+            if sys.platform == "win32":
+                # Python children otherwise emit text in the ANSI code page
+                # (e.g. cp1252) and crash printing non-ASCII output.
+                run_env.setdefault("PYTHONIOENCODING", "utf-8")
             working_dir = os.path.abspath(cwd) if cwd else get_bot_root()
+            popen_command: str | list[str] = command
+            popen_shell = shell
+            if sys.platform == "win32" and shell:
+                shell_executable = resolve_windows_shell()
+                popen_command = [
+                    shell_executable,
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    command,
+                ]
+                popen_shell = False
             if background:
+                # Shell commands use PowerShell 7 if available, else Windows
+                # PowerShell 5.1, on Windows and the platform shell elsewhere.
                 # Safety relies on `_is_safe_command()`.
                 proc = subprocess.Popen(  # noqa: S602  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-                    command,
-                    shell=shell,
+                    popen_command,
+                    shell=popen_shell,
                     cwd=working_dir,
                     env=run_env,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
                 return {"pid": proc.pid, "stdout": "", "stderr": "", "exit_code": None}
+            # Shell commands use PowerShell 7 if available, else Windows
+            # PowerShell 5.1, on Windows and the platform shell elsewhere.
             # Safety relies on `_is_safe_command()`.
             proc = subprocess.Popen(  # noqa: S602  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-                command,
-                shell=shell,
+                popen_command,
+                shell=popen_shell,
                 cwd=working_dir,
                 env=run_env,
                 stdout=subprocess.PIPE,
@@ -187,10 +229,23 @@ class LocalShellComponent(ShellComponent):
             try:
                 stdout, stderr = proc.communicate(timeout=timeout or 300)
             except subprocess.TimeoutExpired:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
+                should_kill_parent = sys.platform != "win32"
+                if sys.platform == "win32":
+                    try:
+                        taskkill_result = subprocess.run(
+                            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            timeout=5,
+                        )
+                        should_kill_parent = taskkill_result.returncode != 0
+                    except Exception:
+                        should_kill_parent = True
+                if should_kill_parent:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
                 try:
                     proc.wait(timeout=5)
                 except Exception:
@@ -273,6 +328,7 @@ class LocalShellComponent(ShellComponent):
             # output on an anonymous handle to prevent redirecting host I/O.
             output_file = tempfile.TemporaryFile(mode="w+b", dir=output_dir)
             output_lock = threading.Lock()
+            windows_job = None
             process = None
             try:
                 if sandboxed:
@@ -291,17 +347,58 @@ class LocalShellComponent(ShellComponent):
                     run_env = os.environ.copy()
                     if env:
                         run_env.update({str(k): str(v) for k, v in env.items()})
-                    process = await asyncio.create_subprocess_shell(
-                        command,
+                    process_kwargs: dict[str, Any] = {}
+                    if sys.platform == "win32":
+                        # Keep managed-session Python output UTF-8.
+                        run_env.setdefault("PYTHONIOENCODING", "utf-8")
+                        process_factory = asyncio.create_subprocess_exec
+                        shell_executable = resolve_windows_shell()
+                        process_args = (
+                            shell_executable,
+                            "-NoLogo",
+                            "-NoProfile",
+                            "-NonInteractive",
+                            "-Command",
+                            command,
+                        )
+                        process_kwargs["creationflags"] = getattr(
+                            subprocess,
+                            "CREATE_NEW_PROCESS_GROUP",
+                            0,
+                        )
+                        if os.name == "nt":
+                            windows_job = WindowsProcessJob()
+                            process_kwargs["creationflags"] |= (
+                                0x00000004  # CREATE_SUSPENDED
+                            )
+                    else:
+                        process_factory = asyncio.create_subprocess_shell
+                        process_args = (command,)
+                        process_kwargs["start_new_session"] = True
+                    process = await process_factory(
+                        *process_args,
                         cwd=working_dir,
                         env=run_env,
                         stdin=asyncio.subprocess.PIPE,
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.STDOUT,
-                        start_new_session=True,
+                        **process_kwargs,
                     )
+                    if windows_job is not None:
+                        import psutil
+
+                        windows_job.attach(process.pid)
+                        psutil.Process(process.pid).resume()
             except BaseException:
-                output_file.close()
+                try:
+                    if windows_job is not None:
+                        windows_job.close()
+                        if process is not None:
+                            with suppress(ProcessLookupError):
+                                process.kill()
+                            await asyncio.wait_for(process.wait(), 5)
+                finally:
+                    output_file.close()
                 raise
 
             output_event = asyncio.Event()
@@ -353,16 +450,26 @@ class LocalShellComponent(ShellComponent):
                 reader_task=reader_task,
                 wait_task=wait_task,
                 permission_check=permission_check,
+                windows_job=windows_job,
             )
 
             if timeout is not None:
 
                 async def _enforce_timeout() -> None:
+                    deadline = time.monotonic() + timeout
                     try:
                         await asyncio.wait_for(
                             asyncio.shield(wait_task),
                             timeout=timeout,
                         )
+                        # The Shell may exit before descendants release stdout.
+                        # Keep the original deadline for the entire Windows job.
+                        if windows_job is not None:
+                            while windows_job.active_processes():
+                                remaining = deadline - time.monotonic()
+                                if remaining <= 0:
+                                    raise TimeoutError
+                                await asyncio.sleep(min(0.05, remaining))
                     except TimeoutError:
                         session.timed_out = True
                         logger.warning(
@@ -676,6 +783,10 @@ class LocalShellComponent(ShellComponent):
         if session.process.returncode is None:
             if session.sandboxed:
                 cast(SandboxProcess, session.process).interrupt()
+            elif os.name == "nt":
+                session.process.send_signal(
+                    getattr(signal, "CTRL_BREAK_EVENT", signal.SIGTERM)
+                )
             else:
                 try:
                     os.killpg(session.process.pid, signal.SIGINT)
@@ -813,8 +924,40 @@ class LocalShellComponent(ShellComponent):
         Args:
             session: Managed shell session to terminate.
         """
+        if session.windows_job is not None:
+            try:
+                session.windows_job.terminate()
+                await asyncio.wait_for(asyncio.shield(session.wait_task), 5)
+                deadline = time.monotonic() + 5
+                while session.windows_job.active_processes():
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Windows shell descendants did not exit")
+                    await asyncio.sleep(0.01)
+            finally:
+                session.windows_job.close()
+            return
+        if (
+            os.name == "nt"
+            and not session.sandboxed
+            and session.process.returncode is not None
+        ):
+            return
         if session.sandboxed:
             session.process.terminate()
+        elif os.name == "nt":
+            try:
+                taskkill_result = await asyncio.to_thread(
+                    subprocess.run,
+                    ["taskkill", "/F", "/T", "/PID", str(session.process.pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                )
+            except Exception:
+                session.process.terminate()
+            else:
+                if taskkill_result.returncode != 0:
+                    session.process.terminate()
         else:
             try:
                 os.killpg(session.process.pid, signal.SIGTERM)
@@ -831,6 +974,9 @@ class LocalShellComponent(ShellComponent):
         # The leader may have exited while children remain in its process group.
         if session.sandboxed:
             session.process.kill()
+        elif os.name == "nt":
+            if session.process.returncode is None:
+                session.process.kill()
         else:
             try:
                 os.killpg(session.process.pid, signal.SIGKILL)
@@ -860,6 +1006,8 @@ class LocalShellComponent(ShellComponent):
                 pass
         with session.output_lock:
             session.output_file.close()
+        if session.windows_job is not None:
+            session.windows_job.close()
         if session.sandboxed and (close := getattr(session.process, "close", None)):
             # The native waiter must finish before its process handle is closed.
             await session.wait_task
@@ -925,6 +1073,9 @@ class LocalPythonComponent(PythonComponent):
                     stderr_limited = result.stderr_limited
                 else:
                     child_env = os.environ.copy()
+                    if sys.platform == "win32":
+                        # Keep Python tool output UTF-8.
+                        child_env.setdefault("PYTHONIOENCODING", "utf-8")
                     run_command = [
                         os.environ.get("PYTHON", sys.executable),
                         "-c",

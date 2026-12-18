@@ -1,3 +1,4 @@
+import platform
 from dataclasses import dataclass, field
 
 import mcp
@@ -22,7 +23,7 @@ from .util import (
     workspace_root_for_context,
 )
 
-_OS_NAME = "Linux"
+_OS_NAME = platform.system()
 
 param_schema = {
     "type": "object",

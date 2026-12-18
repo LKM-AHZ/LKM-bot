@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import ntpath
 import sys
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -11,6 +12,14 @@ from bot.core.utils import core_constraints as core_constraints_module
 from bot.core.utils import pip_installer as pip_installer_module
 from bot.core.utils import requirements_utils
 from bot.core.utils.pip_installer import PipInstaller
+
+WINDOWS_RUNTIME_ROOT = ntpath.join(r"C:\bot-test", "backend", "python")
+WINDOWS_RUNTIME_EXECUTABLE = ntpath.join(WINDOWS_RUNTIME_ROOT, "python.exe")
+WINDOWS_PACKAGED_RUNTIME_EXECUTABLE = f"\\\\?\\{WINDOWS_RUNTIME_EXECUTABLE}"
+WINDOWS_RUNTIME_INCLUDE_DIR = ntpath.join(WINDOWS_RUNTIME_ROOT, "include")
+WINDOWS_RUNTIME_LIBS_DIR = ntpath.join(WINDOWS_RUNTIME_ROOT, "libs")
+EXISTING_WINDOWS_INCLUDE_DIR = ntpath.join(r"C:\toolchain", "include")
+EXISTING_WINDOWS_LIB_DIR = ntpath.join(r"C:\toolchain", "lib")
 
 
 def _make_run_pip_mock(
@@ -162,6 +171,147 @@ async def test_run_subprocess_streaming_handles_newlines_long_lines_and_keeps_ho
     assert pip_rc == 0
     assert sys.meta_path == before_meta_path
     assert logging.getLogger().handlers == before_handlers
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        (
+            WINDOWS_RUNTIME_EXECUTABLE,
+            WINDOWS_RUNTIME_EXECUTABLE,
+        ),
+        (
+            WINDOWS_PACKAGED_RUNTIME_EXECUTABLE,
+            WINDOWS_RUNTIME_EXECUTABLE,
+        ),
+        (
+            f"\\??\\{WINDOWS_RUNTIME_EXECUTABLE}",
+            WINDOWS_RUNTIME_EXECUTABLE,
+        ),
+        (
+            r"\\?\UNC\server\share\include",
+            r"\\server\share\include",
+        ),
+        (
+            r"\??\UNC\server\share\libs",
+            r"\\server\share\libs",
+        ),
+        (
+            r"\\server\share\include",
+            r"\\server\share\include",
+        ),
+        (
+            "C:/bot-test/backend/python/libs",
+            WINDOWS_RUNTIME_LIBS_DIR,
+        ),
+    ],
+)
+def test_normalize_windows_native_build_path_variants(path, expected):
+    assert pip_installer_module._normalize_windows_native_build_path(path) == expected
+
+
+def test_build_packaged_windows_runtime_build_env_uses_base_env_snapshot(
+    monkeypatch,
+):
+    snapshot_include = ntpath.join(r"C:\snapshot-toolchain", "include")
+    snapshot_lib = ntpath.join(r"C:\snapshot-toolchain", "lib")
+    process_include = ntpath.join(r"C:\process-toolchain", "include")
+    process_lib = ntpath.join(r"C:\process-toolchain", "lib")
+
+    monkeypatch.setenv("BOT_DESKTOP_CLIENT", "1")
+    monkeypatch.setenv("INCLUDE", process_include)
+    monkeypatch.setenv("LIB", process_lib)
+    monkeypatch.setattr(pip_installer_module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        pip_installer_module.sys,
+        "executable",
+        WINDOWS_PACKAGED_RUNTIME_EXECUTABLE,
+    )
+    monkeypatch.setattr(
+        pip_installer_module.os.path,
+        "isdir",
+        lambda path: path in {WINDOWS_RUNTIME_INCLUDE_DIR, WINDOWS_RUNTIME_LIBS_DIR},
+    )
+
+    env_updates = pip_installer_module._build_packaged_windows_runtime_build_env(
+        base_env={
+            "INCLUDE": snapshot_include,
+            "LIB": snapshot_lib,
+        }
+    )
+
+    assert env_updates == {
+        "INCLUDE": f"{WINDOWS_RUNTIME_INCLUDE_DIR};{snapshot_include}",
+        "LIB": f"{WINDOWS_RUNTIME_LIBS_DIR};{snapshot_lib}",
+    }
+
+
+def test_build_packaged_windows_runtime_build_env_matches_snapshot_keys_case_insensitively(
+    monkeypatch,
+):
+    snapshot_include = ntpath.join(r"C:\snapshot-toolchain", "include")
+    snapshot_lib = ntpath.join(r"C:\snapshot-toolchain", "lib")
+
+    monkeypatch.setenv("BOT_DESKTOP_CLIENT", "1")
+    monkeypatch.setattr(pip_installer_module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        pip_installer_module.sys,
+        "executable",
+        WINDOWS_PACKAGED_RUNTIME_EXECUTABLE,
+    )
+    monkeypatch.setattr(
+        pip_installer_module.os.path,
+        "isdir",
+        lambda path: path in {WINDOWS_RUNTIME_INCLUDE_DIR, WINDOWS_RUNTIME_LIBS_DIR},
+    )
+
+    env_updates = pip_installer_module._build_packaged_windows_runtime_build_env(
+        base_env={
+            "include": snapshot_include,
+            "lib": snapshot_lib,
+        }
+    )
+
+    assert env_updates == {
+        "INCLUDE": f"{WINDOWS_RUNTIME_INCLUDE_DIR};{snapshot_include}",
+        "LIB": f"{WINDOWS_RUNTIME_LIBS_DIR};{snapshot_lib}",
+    }
+
+
+@pytest.mark.asyncio
+async def test_run_pip_subprocess_injects_windows_runtime_build_env(monkeypatch):
+    monkeypatch.setenv("BOT_DESKTOP_CLIENT", "1")
+    monkeypatch.delenv("INCLUDE", raising=False)
+    monkeypatch.delenv("LIB", raising=False)
+    monkeypatch.setattr(pip_installer_module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        pip_installer_module.sys, "executable", WINDOWS_PACKAGED_RUNTIME_EXECUTABLE
+    )
+    monkeypatch.setattr(
+        pip_installer_module.os.path,
+        "isdir",
+        lambda path: path in {WINDOWS_RUNTIME_INCLUDE_DIR, WINDOWS_RUNTIME_LIBS_DIR},
+    )
+    observed = {}
+
+    async def fake_streaming(cmd, env=None):
+        observed["cmd"] = cmd
+        observed["env"] = dict(env or {})
+        return 0, []
+
+    monkeypatch.setattr(
+        pip_installer_module, "_run_subprocess_streaming", fake_streaming
+    )
+    monkeypatch.setattr(pip_installer_module, "is_frozen_runtime", lambda: False)
+
+    installer = PipInstaller("")
+    result = await installer._run_pip_subprocess(["install", "demo-package"])
+
+    assert result == 0
+    assert observed["env"]["INCLUDE"] == WINDOWS_RUNTIME_INCLUDE_DIR
+    assert observed["env"]["LIB"] == WINDOWS_RUNTIME_LIBS_DIR
+    assert "INCLUDE" not in pip_installer_module.os.environ
+    assert "LIB" not in pip_installer_module.os.environ
 
 
 @pytest.mark.asyncio
@@ -1466,30 +1616,52 @@ class TestHasLoadedCExtension:
 
     # ── C 扩展检测 ──
 
+    def test_detects_pyd_extension(self, monkeypatch):
+        """已加载子模块的 __file__ 为 .pyd 时应返回 True。"""
+        _set_modules(
+            monkeypatch,
+            {
+                "pikepdf": _make_fake_module("/site-packages/pikepdf/__init__.py"),
+                "pikepdf._core": _make_fake_module("/site-packages/pikepdf/_core.pyd"),
+            },
+        )
+        assert pip_installer_module._has_loaded_c_extension("pikepdf") is True
+
     def test_detects_so_extension(self, monkeypatch):
         """已加载子模块的 __file__ 为 .so 时应返回 True。"""
-        _set_modules(monkeypatch, {
-            "pikepdf": _make_fake_module("/site-packages/pikepdf/__init__.py"),
-            "pikepdf._core": _make_fake_module("/site-packages/pikepdf/_core.cpython-311-x86_64-linux-gnu.so"),
-        })
+        _set_modules(
+            monkeypatch,
+            {
+                "pikepdf": _make_fake_module("/site-packages/pikepdf/__init__.py"),
+                "pikepdf._core": _make_fake_module(
+                    "/site-packages/pikepdf/_core.cpython-311-x86_64-linux-gnu.so"
+                ),
+            },
+        )
         assert pip_installer_module._has_loaded_c_extension("pikepdf") is True
 
     def test_detects_extension_case_insensitive(self, monkeypatch):
-        """后缀比较应忽略大小写（.SO 也视为 C 扩展）。"""
-        _set_modules(monkeypatch, {
-            "pikepdf": _make_fake_module("/site-packages/pikepdf/__init__.py"),
-            "pikepdf._core": _make_fake_module("/site-packages/pikepdf/_core.SO"),
-        })
+        """后缀比较应忽略大小写（.PYD / .SO 也视为 C 扩展）。"""
+        _set_modules(
+            monkeypatch,
+            {
+                "pikepdf": _make_fake_module("/site-packages/pikepdf/__init__.py"),
+                "pikepdf._core": _make_fake_module("/site-packages/pikepdf/_core.PYD"),
+            },
+        )
         assert pip_installer_module._has_loaded_c_extension("pikepdf") is True
 
     # ── 纯 Python 不受影响 ──
 
     def test_returns_false_for_pure_python(self, monkeypatch):
         """不含任何 C 扩展时应返回 False，保留原重载路径。"""
-        _set_modules(monkeypatch, {
-            "img2pdf": _make_fake_module("/site-packages/img2pdf/__init__.py"),
-            "img2pdf.core": _make_fake_module("/site-packages/img2pdf/core.py"),
-        })
+        _set_modules(
+            monkeypatch,
+            {
+                "img2pdf": _make_fake_module("/site-packages/img2pdf/__init__.py"),
+                "img2pdf.core": _make_fake_module("/site-packages/img2pdf/core.py"),
+            },
+        )
         assert pip_installer_module._has_loaded_c_extension("img2pdf") is False
 
     def test_module_not_in_sys_modules(self, monkeypatch):
@@ -1514,17 +1686,23 @@ class TestHasLoadedCExtension:
 
     def test_no_matching_keys(self, monkeypatch):
         """sys.modules 键名完全不匹配时返回 False。"""
-        _set_modules(monkeypatch, {
-            "other": _make_fake_module("/.../other.pyd"),
-        })
+        _set_modules(
+            monkeypatch,
+            {
+                "other": _make_fake_module("/.../other.pyd"),
+            },
+        )
         assert pip_installer_module._has_loaded_c_extension("target") is False
 
     def test_extension_in_parent_not_submodule(self, monkeypatch):
         """C 扩展不在 target 的子树下时不触发。"""
-        _set_modules(monkeypatch, {
-            "other.core": _make_fake_module("/.../core.pyd"),
-            "target": _make_fake_module("/.../target/__init__.py"),
-        })
+        _set_modules(
+            monkeypatch,
+            {
+                "other.core": _make_fake_module("/.../core.pyd"),
+                "target": _make_fake_module("/.../target/__init__.py"),
+            },
+        )
         assert pip_installer_module._has_loaded_c_extension("target") is False
 
     def test_empty_sys_modules(self, monkeypatch):

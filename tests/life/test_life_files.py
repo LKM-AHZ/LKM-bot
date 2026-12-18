@@ -35,7 +35,8 @@ def test_sanitize_strips_directories_and_unsafe_chars(tmp_path) -> None:
     assert store.sanitize('a b"c.md') == "a_b_c.md"
     with pytest.raises(FileStoreError):
         store.sanitize("   ")
-    assert store.sanitize("CON.md") == "CON.md"
+    with pytest.raises(FileStoreError):
+        store.sanitize("CON.md")
 
 
 def test_extension_allowlist(tmp_path) -> None:

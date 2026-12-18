@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import shutil
+import sys
 import time
 import uuid
 import weakref
@@ -21,6 +22,7 @@ from bot.core.utils.bot_path import (
     get_bot_skills_path,
     get_bot_temp_path,
 )
+from bot.core.utils.runtime_env import resolve_windows_shell
 
 from .booters.base import ComputerBooter
 from .booters.local import LocalBooter
@@ -747,6 +749,11 @@ def get_local_booter() -> ComputerBooter:
     global local_booter
     if local_booter is None:
         local_booter = LocalBooter()
+        if sys.platform == "win32":
+            logger.info(
+                "[Computer] Windows local runtime shell: %s",
+                resolve_windows_shell(),
+            )
     return local_booter
 
 

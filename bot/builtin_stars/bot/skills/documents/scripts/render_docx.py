@@ -22,7 +22,18 @@ def _find_soffice() -> Path | None:
     for command in ("soffice", "libreoffice"):
         if executable := shutil.which(command):
             return Path(executable)
-    return None
+    candidates = (
+        Path("/Applications/LibreOffice.app/Contents/MacOS/soffice"),
+        Path(os.environ.get("PROGRAMFILES", "C:/Program Files"))
+        / "LibreOffice"
+        / "program"
+        / "soffice.exe",
+        Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)"))
+        / "LibreOffice"
+        / "program"
+        / "soffice.exe",
+    )
+    return next((path for path in candidates if path.is_file()), None)
 
 
 def render_docx(
