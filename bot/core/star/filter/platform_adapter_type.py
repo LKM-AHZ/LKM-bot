@@ -23,6 +23,7 @@ class PlatformAdapterType(enum.Flag):
     SATORI = enum.auto()
     MISSKEY = enum.auto()
     LINE = enum.auto()
+    WHATSAPP = enum.auto()
     MATRIX = enum.auto()
     WEIXIN_OC = enum.auto()
     MATTERMOST = enum.auto()
@@ -47,6 +48,7 @@ ADAPTER_NAME_2_TYPE = {
     "satori": PlatformAdapterType.SATORI,
     "misskey": PlatformAdapterType.MISSKEY,
     "line": PlatformAdapterType.LINE,
+    "whatsapp": PlatformAdapterType.WHATSAPP,
     "matrix": PlatformAdapterType.MATRIX,
     "weixin_oc": PlatformAdapterType.WEIXIN_OC,
     "mattermost": PlatformAdapterType.MATTERMOST,

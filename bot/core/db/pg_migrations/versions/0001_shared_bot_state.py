@@ -11,7 +11,7 @@ depends_on = None
 
 
 def upgrade():
-    """Create application and knowledge metadata under the external schema lock."""
+    """Create application, knowledge metadata and trace schema under the external lock."""
     from bot.core.db.schema import register_models
     from bot.core.knowledge_base.models import BaseKBModel
 
@@ -33,6 +33,11 @@ def upgrade():
         *[("ix_context_"+kind.replace(".", "_"), f"conversation_ref,(payload::jsonb->>'{field}')", f"type='{kind}'") for kind, field in (("turn.started", "base_leaf_event_id"), ("request.started", "context_leaf_event_id"), ("turn.finished", "turn_id"), ("request.finished", "request_id"))],
     ):
         op.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON conversation_events ({expression}) WHERE {predicate}"))
+
+    from bot.core.utils.trace_store import TRACE_SCHEMA_DDL
+
+    for statement in TRACE_SCHEMA_DDL:
+        op.execute(text(statement))
 
 
 def downgrade():

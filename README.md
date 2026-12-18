@@ -122,7 +122,7 @@ Connect LKMBot to your favorite chat platform.
 | KOOK | Official |
 | Misskey | Official |
 | Mattermost | Official |
-| WhatsApp (Coming Soon) | Official |
+| WhatsApp | Official |
 | [Matrix](https://github.com/stevessr/astrbot_plugin_matrix_adapter) | Community |
 | [Rocket.Chat](https://github.com/NET-Homeless/astrbot_plugin_rocket_chat_adapter) | Community |
 | [VoceChat](https://github.com/HikariFroya/astrbot_plugin_vocechat) | Community |

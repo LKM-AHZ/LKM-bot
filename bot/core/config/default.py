@@ -84,6 +84,7 @@ WEBHOOK_SUPPORTED_PLATFORMS = [
     "slack",
     "lark",
     "line",
+    "whatsapp",
     "mattermost",
 ]
 
@@ -489,6 +490,17 @@ CONFIG_METADATA_2 = {
                         "enable": True,
                         "channel_access_token": "",
                         "channel_secret": "",
+                        "unified_webhook_mode": True,
+                        "webhook_uuid": "",
+                    },
+                    "WhatsApp": {
+                        "id": "whatsapp",
+                        "type": "whatsapp",
+                        "enable": True,
+                        "whatsapp_access_token": "",
+                        "whatsapp_phone_number_id": "",
+                        "whatsapp_verify_token": "",
+                        "whatsapp_app_secret": "",
                         "unified_webhook_mode": True,
                         "webhook_uuid": "",
                     },

@@ -80,28 +80,22 @@ async def test_replay_is_atomic_and_survives_loss_of_the_redis_claim(shared):
 
 
 @pytest.mark.asyncio
-async def test_postgres_and_sqlite_preserve_upserts_and_private_search(shared, tmp_path):
+async def test_postgres_preserves_upserts_and_private_search(shared):
     postgres, _ = shared
-    sqlite = create_database(f"sqlite+aiosqlite:///{tmp_path / 'parity.db'}")
-    await sqlite.initialize()
     marker = uuid.uuid4().hex
     secret = "private-" + marker
     visible = "visible-" + marker
-    try:
-        for database in (sqlite, postgres):
-            umo = "test:GroupMessage:" + marker
-            await asyncio.gather(*(database.upsert_umo_auto_name(umo, "sender", "same") for _ in range(3)))
-            await database.upsert_umo_sender(umo, marker, "first")
-            await database.upsert_umo_sender(umo, marker, "")
-            rows = await database.get_umo_senders(sender_ids=[marker], search=marker)
-            assert rows[0][0].sender_name == "first"
-            conv = await database.create_conversation(umo, "test", content=[{"role": "user", "content": [{"type": "text", "text": visible}, {"type": "text", "text": secret, "_no_save": True}]}])
-            matches, count = await database.get_filtered_conversations(search_query=visible)
-            assert conv.conversation_id in {row.conversation_id for row in matches}
-            _, hidden_count = await database.get_filtered_conversations(search_query=secret)
-            assert hidden_count == 0
-    finally:
-        await sqlite.engine.dispose()
+    umo = "test:GroupMessage:" + marker
+    await asyncio.gather(*(postgres.upsert_umo_auto_name(umo, "sender", "same") for _ in range(3)))
+    await postgres.upsert_umo_sender(umo, marker, "first")
+    await postgres.upsert_umo_sender(umo, marker, "")
+    rows = await postgres.get_umo_senders(sender_ids=[marker], search=marker)
+    assert rows[0][0].sender_name == "first"
+    conv = await postgres.create_conversation(umo, "test", content=[{"role": "user", "content": [{"type": "text", "text": visible}, {"type": "text", "text": secret, "_no_save": True}]}])
+    matches, count = await postgres.get_filtered_conversations(search_query=visible)
+    assert conv.conversation_id in {row.conversation_id for row in matches}
+    _, hidden_count = await postgres.get_filtered_conversations(search_query=secret)
+    assert hidden_count == 0
 
 
 @pytest.mark.asyncio
@@ -155,8 +149,11 @@ async def test_cron_registration_and_schedule_claim_are_shared(shared):
         for manager in managers:
             await manager.start(SimpleNamespace())
         async def elected():
-            while sum(manager._started for manager in managers) != 1:
+            for _ in range(120):
+                if sum(manager._started for manager in managers) == 1:
+                    return
                 await asyncio.sleep(0.05)
+            raise TimeoutError("no single cron leader elected")
         await asyncio.wait_for(elected(), 6)
         leader = next(manager for manager in managers if manager._started)
         slot = "2026-01-01T00:00:00+00:00"

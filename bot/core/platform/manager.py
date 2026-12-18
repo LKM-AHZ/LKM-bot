@@ -223,6 +223,10 @@ class PlatformManager:
                     from .sources.line.line_adapter import (
                         LinePlatformAdapter,  # noqa: F401
                     )
+                case "whatsapp":
+                    from .sources.whatsapp.whatsapp_adapter import (
+                        WhatsAppPlatformAdapter,  # noqa: F401
+                    )
                 case "kook":
                     from .sources.kook.kook_adapter import (
                         KookPlatformAdapter,  # noqa: F401

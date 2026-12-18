@@ -147,9 +147,13 @@ async def import_file(path: Path, engine, *, batch_size: int, schema: str | None
     from sqlalchemy.dialects.postgresql import insert
 
     metadata = MetaData(schema=schema)
-    async with engine.connect() as connection:
+    async with engine.begin() as connection:
+        await connection.execute(text("""CREATE TABLE IF NOT EXISTS public.bot_import_progress (
+            source TEXT NOT NULL,table_name TEXT NOT NULL,imported_rows BIGINT NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(source,table_name))"""))
         await connection.run_sync(lambda sync: metadata.reflect(sync, schema=schema))
     report = []
+    source_key = await asyncio.to_thread(lambda: hashlib.sha256(str(path.resolve()).encode()).hexdigest())
     with closing(read_only(path)) as source:
         for name in inventory(source):
             quoted = '"' + name.replace('"', '""') + '"'
@@ -179,12 +183,10 @@ async def import_file(path: Path, engine, *, batch_size: int, schema: str | None
                         source_digest.update((expected + "\n").encode())
                         target_digest.update((observed + "\n").encode())
                         count += 1
-                await connection.execute(text("""INSERT INTO public.bot_import_progress(source,table_name,imported_rows)
-                    VALUES (:source,:table,:count) ON CONFLICT(source,table_name)
-                    DO UPDATE SET imported_rows=excluded.imported_rows,updated_at=now()"""),
-                    {"source": await asyncio.to_thread(
-                        lambda: hashlib.sha256(str(path.resolve()).encode()).hexdigest()),
-                     "table": (schema or "public")+"."+name, "count": count})
+                    await connection.execute(text("""INSERT INTO public.bot_import_progress(source,table_name,imported_rows)
+                        VALUES (:source,:table,:count) ON CONFLICT(source,table_name)
+                        DO UPDATE SET imported_rows=excluded.imported_rows,updated_at=now()"""),
+                        {"source": source_key, "table": (schema or "public")+"."+name, "count": count})
             async with engine.begin() as connection:
                 target_count = await connection.scalar(select(func.count()).select_from(table))
                 if target_count != count and name != "button_callbacks":
