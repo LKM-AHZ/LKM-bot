@@ -92,3 +92,38 @@ async def test_content_safety_checks_quoted_text_only_for_inbound_messages(
         pass
 
     assert stopped is expected_stopped
+
+
+def test_keywords_strategy_survives_corrupt_internal_wordlist(tmp_path, monkeypatch):
+    """A broken unfit_words file must be skipped, not crash the pipeline."""
+    import bot.core.pipeline.content_safety_check.strategies.keywords as kw_mod
+
+    bad = tmp_path / "unfit_words"
+    bad.write_text("not base64!", encoding="utf-8")
+    monkeypatch.setattr(kw_mod, "Path", lambda _file: bad)
+
+    strategy = kw_mod.KeywordsStrategy(["淀粉砖"])
+
+    ok, _info = strategy.check("普通内容 淀粉砖")
+    assert ok is False  # extra_keywords still active
+    assert strategy.keywords == ["淀粉砖"]
+
+
+def test_keywords_strategy_loads_internal_wordlist(tmp_path, monkeypatch):
+    """A valid base64-encoded unfit_words file feeds the internal keyword list."""
+    import base64
+    import json
+
+    import bot.core.pipeline.content_safety_check.strategies.keywords as kw_mod
+
+    wordlist = tmp_path / "unfit_words"
+    wordlist.write_text(
+        base64.b64encode(json.dumps({"keywords": ["违禁词"]}).encode()).decode(),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(kw_mod, "Path", lambda _file: wordlist)
+
+    strategy = kw_mod.KeywordsStrategy([])
+
+    ok, _info = strategy.check("这里有违禁词")
+    assert ok is False

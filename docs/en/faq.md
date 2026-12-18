@@ -28,7 +28,7 @@ The panel has no standalone account or password: administrators open it from the
 
 ### No Permission to Execute Admin Commands
 
-1. `/name, /provider, /dashboard_update, /op, /deop, /persona, /llm, /plugin, /model, /groupnew` are the default admin commands. You can use the `/sid` command to get a user's ID, then open `Config`, select the profile used by your bot, add the ID under `Access Control → Administrators → Administrator IDs`, and click `Save Configuration` in the bottom-right corner.
+1. `/name, /provider, /op, /deop, /persona, /llm, /plugin, /model, /groupnew` are the default admin commands. You can use the `/sid` command to get a user's ID, then open `Config`, select the profile used by your bot, add the ID under `Access Control → Administrators → Administrator IDs`, and click `Save Configuration` in the bottom-right corner.
 
 ### Chinese Characters Garbled When Locally Rendering Markdown Images (t2i)
 

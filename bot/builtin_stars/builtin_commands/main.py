@@ -3,7 +3,6 @@ from bot.core import star
 from bot.core.star.filter.command import GreedyStr
 
 from .commands import (
-    AdminCommands,
     ConversationCommands,
     HelpCommand,
     NameCommand,
@@ -18,7 +17,6 @@ class Main(star.Star):
     def __init__(self, context: star.Context) -> None:
         self.context = context
 
-        self.admin_c = AdminCommands(self.context)
         self.conversation_c = ConversationCommands(self.context)
         self.help_c = HelpCommand(self.context)
         self.name_c = NameCommand(self.context)
@@ -75,12 +73,6 @@ class Main(star.Star):
     ) -> None:
         """View or switch LLM Provider"""
         await self.provider_c.provider(event, idx, idx2)
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("dashboard_update")
-    async def update_dashboard(self, event: BotMessageEvent) -> None:
-        """Update LKMBot WebUI"""
-        await self.admin_c.update_dashboard(event)
 
     @filter.command("set")
     async def set_variable(self, event: BotMessageEvent, key: str, value: str) -> None:

@@ -324,7 +324,9 @@ class WecomPlatformAdapter(Platform):
                             None,
                             self.wechat_kf_api.add_contact_way,
                             open_kfid,
-                            "bot_placeholder",
+                            # Custom scene tag echoed back in WeChat KF events; nothing
+                            # consumes it yet, so a fixed descriptive value is enough.
+                            "lkm_bot_kf",
                         )
                     ).get("url", "")
                     logger.info(

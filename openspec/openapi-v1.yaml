@@ -4899,22 +4899,6 @@ paths:
         "200":
           $ref: "#/components/responses/Ok"
 
-  /api/v1/updates/dashboard:
-    post:
-      tags: [Updates]
-      summary: Update dashboard assets
-      operationId: updateDashboard
-      x-bot-scope: system
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateRequest"
-      responses:
-        "200":
-          $ref: "#/components/responses/Ok"
-
   /api/v1/updates/progress/{task_id}:
     get:
       tags: [Updates]

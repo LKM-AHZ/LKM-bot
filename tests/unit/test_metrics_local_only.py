@@ -50,3 +50,21 @@ async def test_upload_survives_a_broken_database(monkeypatch):
     monkeypatch.setattr(metrics, "db_helper", _Broken())
 
     await metrics.Metric.upload(adapter_name="telegram")
+
+
+@pytest.mark.asyncio
+async def test_upload_respects_disable_metrics(monkeypatch):
+    """The disable_metrics opt-out must actually stop counter recording."""
+    recorded = []
+
+    async def _record(**kwargs):
+        recorded.append(kwargs)
+
+    monkeypatch.setattr(
+        metrics.Metric, "_save_platform_stats", lambda kw: _record(**kw)
+    )
+    monkeypatch.setenv("BOT_DISABLE_METRICS", "1")
+
+    await metrics.Metric.upload(adapter_name="telegram", adapter_type="telegram")
+
+    assert recorded == []

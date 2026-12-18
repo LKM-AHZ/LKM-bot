@@ -74,19 +74,11 @@ class UpdateService:
             )
         return UpdateServiceResult(data=progress)
 
-    async def check_update(self, update_type: str | None) -> UpdateServiceResult:
+    async def check_update(self) -> UpdateServiceResult:
         try:
             dashboard_version = await self.get_dashboard_version(
                 self.dashboard_static_folder
             )
-            if update_type == "dashboard":
-                return UpdateServiceResult(
-                    data={
-                        "has_new_version": False,
-                        "current_version": dashboard_version,
-                    },
-                    message="管理面板已随社区站发布，不再单独更新。",
-                )
             update_result = await self._updater.check_update(False)
             return UpdateServiceResult(
                 status="success",
@@ -287,17 +279,6 @@ class UpdateService:
             )
             logger.error(f"/api/update_project: {traceback.format_exc()}")
             logger.debug(f"Update task failed: {exc!s}")
-
-    async def update_dashboard(self) -> UpdateServiceResult:
-        """Report that the panel is no longer updated by the bot process.
-
-        Returns:
-            A message-only result; the frontend panel ships with the website.
-        """
-        return UpdateServiceResult(
-            message="管理面板已随社区站发布，无需在机器人内更新。",
-            headers=self.clear_site_data_headers,
-        )
 
     async def install_pip_package(self, data: object) -> UpdateServiceResult:
         if self.demo_mode:

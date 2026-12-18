@@ -22,7 +22,6 @@ LKMBot 的指令通过插件机制注册。为了保持主程序轻量，当前�
 - `/new`：创建并切换到一个新对话。
 - `/stats`：查看当前会话的 Token 用量统计。
 - `/provider`：查看或切换 LLM Provider。该指令需要管理员权限。
-- `/dashboard_update`：更新 LKMBot WebUI。该指令需要管理员权限。
 - `/set`：设置当前会话变量，常用于 Dify、Coze、DashScope 等 Agent 执行器的输入变量。
 - `/unset`：移除当前会话变量。
 
@@ -172,6 +171,6 @@ DeerFlow 还会尝试删除旧的远端 thread。
 
 ## 权限说明
 
-部分指令需要 LKMBot 管理员权限，例如 `/dashboard_update`、`/name`、`/op`、`/deop`、`/provider`、`/model`、`/persona` 等。
+部分指令需要 LKMBot 管理员权限，例如 `/name`、`/op`、`/deop`、`/provider`、`/model`、`/persona` 等。
 
 可以通过 `/sid` 获取用户 ID，然后在 WebUI 的 `配置文件 -> 访问控制 -> 管理员 -> 管理员 ID` 中添加管理员。

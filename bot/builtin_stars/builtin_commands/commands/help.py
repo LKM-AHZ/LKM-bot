@@ -59,7 +59,6 @@ class HelpCommand:
                     "set",
                     "unset",
                     "help",
-                    "dashboard_update",
                 ]:
                     continue
                 if (

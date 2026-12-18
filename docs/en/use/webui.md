@@ -248,7 +248,7 @@ When LKMBot starts, it automatically checks if the admin panel needs updating. I
 
 In the browser WebUI, open `⋮ → Update LKMBot` in the upper-right corner, expand `Advanced settings`, and click `Download and Update` under `Update Dashboard to Latest Version Only`. The page refreshes automatically after a successful update. In the desktop app, the update entry opens the desktop application updater.
 
-You can also use the `/dashboard_update` command to manually update the admin panel (admin command).
+The admin panel ships with the community website and is no longer updated by the bot.
 
 Admin panel files are located in the data/dist directory. If you need to manually replace them, download `dist.zip` from https://github.com/AstrBotDevs/AstrBot/releases/ and extract it to the data directory.
 

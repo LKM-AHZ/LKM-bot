@@ -60,4 +60,6 @@ class Metric:
         Args:
             **kwargs: Metric fields from the call site.
         """
+        if Metric._is_disabled():
+            return
         await Metric._save_platform_stats(kwargs)

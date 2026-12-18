@@ -22,7 +22,6 @@ The following commands are shipped with LKMBot and loaded by default:
 - `/new`: Create and switch to a new conversation.
 - `/stats`: View token usage statistics for the current conversation.
 - `/provider`: View or switch LLM Provider. This command requires admin permission.
-- `/dashboard_update`: Update LKMBot WebUI. This command requires admin permission.
 - `/set`: Set a session variable, commonly used for Agent Runner input variables such as Dify, Coze, or DashScope.
 - `/unset`: Remove a session variable.
 
@@ -176,6 +175,6 @@ Install or enable the `builtin_commands_extension` plugin if you need these exte
 
 ## Permission Notes
 
-Some commands require LKMBot admin permission, such as `/dashboard_update`, `/name`, `/op`, `/deop`, `/provider`, `/model`, and `/persona`.
+Some commands require LKMBot admin permission, such as `/name`, `/op`, `/deop`, `/provider`, `/model`, and `/persona`.
 
 You can use `/sid` to get a user ID, then add it in WebUI under `Config -> Access Control -> Administrators -> Administrator IDs`.
